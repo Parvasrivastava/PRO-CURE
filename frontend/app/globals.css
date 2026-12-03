@@ -1,0 +1,233 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Government navy, shifted slightly toward electric blue */
+  --color-brand-50: #eef4ff;
+  --color-brand-100: #d9e5ff;
+  --color-brand-200: #b6ccff;
+  --color-brand-300: #84a8fb;
+  --color-brand-400: #4f7df0;
+  --color-brand-500: #2d5ee0;
+  --color-brand-600: #1d47c2;
+  --color-brand-700: #17389b;
+  --color-brand-800: #132c73;
+  --color-brand-900: #0b1d4d;
+  --color-brand-950: #050d26;
+
+  /* Futuristic accent */
+  --color-cyber-300: #67e8f9;
+  --color-cyber-400: #22d3ee;
+  --color-cyber-500: #06b6d4;
+
+  /* Tricolour */
+  --color-saffron: #ff9933;
+  --color-india-green: #138808;
+  --color-chakra: #000080;
+
+  --font-sans: var(--font-inter), var(--font-deva), "Noto Sans Devanagari", system-ui, "Segoe UI", sans-serif;
+  --font-display: var(--font-grotesk), var(--font-inter), var(--font-deva), "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: var(--font-jbmono), ui-monospace, "Cascadia Code", monospace;
+}
+
+html {
+  overflow-x: clip;
+  font-size: 16px;
+  scroll-behavior: smooth;
+}
+html[data-font="sm"] {
+  font-size: 14px;
+}
+html[data-font="lg"] {
+  font-size: 18px;
+}
+
+body {
+  overflow-x: clip;
+  font-family: var(--font-sans);
+  background-color: #f4f7fc;
+  background-image:
+    linear-gradient(rgba(29, 71, 194, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 71, 194, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.dark body {
+  background-color: #040a1f;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(34, 211, 238, 0.08), transparent),
+    linear-gradient(rgba(103, 232, 249, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(103, 232, 249, 0.04) 1px, transparent 1px);
+  background-size: auto, 32px 32px, 32px 32px;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cyber-500);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(34, 211, 238, 0.3);
+}
+
+@utility card {
+  @apply relative rounded-xl border border-slate-200/80 bg-white/90 p-5 shadow-[0_1px_2px_rgba(11,29,77,0.06),0_8px_24px_-12px_rgba(11,29,77,0.15)] backdrop-blur-sm transition dark:border-cyan-300/10 dark:bg-slate-900/60 dark:shadow-[0_0_0_1px_rgba(34,211,238,0.04),0_12px_32px_-16px_rgba(0,0,0,0.8)];
+}
+@utility card-hover {
+  @apply hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-[0_12px_32px_-12px_rgba(29,71,194,0.35)] dark:hover:border-cyan-400/40 dark:hover:shadow-[0_0_24px_-6px_rgba(34,211,238,0.35)];
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-gradient-to-b from-brand-500 to-brand-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_4px_14px_-4px_rgba(29,71,194,0.6)] hover:from-brand-400 hover:to-brand-600;
+}
+@utility btn-ghost {
+  @apply btn border border-slate-300 bg-white/60 text-slate-700 hover:border-brand-400 hover:bg-brand-50 dark:border-slate-600 dark:bg-transparent dark:text-slate-200 dark:hover:border-cyan-400/50 dark:hover:bg-cyan-400/5;
+}
+@utility input {
+  @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-100 dark:focus:border-cyan-400 dark:focus:ring-cyan-400/15;
+}
+@utility label {
+  @apply mb-1 block font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400;
+}
+@utility btn-saffron {
+  @apply btn bg-saffron text-white shadow-[0_4px_14px_-4px_rgba(255,153,51,0.7)] hover:brightness-110;
+}
+@utility section-title {
+  @apply mx-auto mb-8 block w-fit border-b-2 border-saffron pb-1 text-center font-[family-name:var(--font-display)] text-sm font-bold uppercase tracking-[0.18em] text-brand-900 dark:text-white;
+}
+@utility eyebrow {
+  @apply font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-600 dark:text-cyber-400;
+}
+
+/* Futuristic surfaces */
+.grid-bg {
+  background-image:
+    linear-gradient(rgba(103, 232, 249, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(103, 232, 249, 0.09) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+.glass {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(12px);
+}
+.tricolor-bar {
+  background: linear-gradient(90deg, var(--color-saffron) 0 33.33%, #ffffff 33.33% 66.66%, var(--color-india-green) 66.66% 100%);
+}
+.glow-text {
+  text-shadow: 0 0 24px rgba(34, 211, 238, 0.45);
+}
+.font-deva {
+  font-family: var(--font-deva), "Noto Sans Devanagari", sans-serif;
+}
+.hashtag {
+  background: linear-gradient(90deg, #ff9933, #e11d48, #a855f7, #2d5ee0, #138808);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.text-gradient {
+  background: linear-gradient(90deg, #ffffff 0%, #a5f3fc 55%, #ffb366 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes ticker {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+.ticker {
+  animation: ticker 32s linear infinite;
+}
+.ticker:hover {
+  animation-play-state: paused;
+}
+
+@keyframes scan {
+  0% {
+    transform: translateY(-100%);
+  }
+  100% {
+    transform: translateY(400%);
+  }
+}
+.scanline {
+  animation: scan 4.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+  }
+}
+.live-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.spin-slow {
+  animation: spin-slow 40s linear infinite;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.rise {
+  animation: rise 0.5s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker,
+  .scanline,
+  .live-dot,
+  .spin-slow,
+  .rise {
+    animation: none !important;
+  }
+}
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  body {
+    background: white !important;
+  }
+}
+.print-only {
+  display: none;
+}

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets: never commit real keys. Copy .env.example to .env and fill it in.
+.env
+.env.*
+!.env.example
+
+# Local data
+backend/gem_database.db
+backend/gem_database.db-*
+backend/uploads/
+
+# Frontend build output
+frontend/node_modules/
+frontend/.next/
+frontend/tsconfig.tsbuildinfo
+frontend/next-env.d.ts
+
+# Local tooling and editor files
+.claude/
+.vscode/
+.idea/
+*.log
+Thumbs.db
+.DS_Store
