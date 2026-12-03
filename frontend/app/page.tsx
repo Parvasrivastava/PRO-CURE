@@ -142,7 +142,7 @@ export default function Home() {
   const heroTiles: [string | number, string, string, string][] = [
     [stats?.totals.applications ?? 8, stats ? "Applications" : "Statutory checks", "text-brand-200", "bg-brand-800/50 ring-brand-400/20"],
     [stats?.portals.length ?? 6, "Portals linked", "text-green-400", "bg-green-900/25 ring-green-400/20"],
-    [stats?.totals.clarifications ?? "2FA", stats ? "Clarifications" : "Officer-only access", "text-saffron", "bg-amber-900/25 ring-amber-400/20"],
+    [stats?.totals.clarifications ?? "3", stats ? "Clarifications" : "Officer-only roles", "text-saffron", "bg-amber-900/25 ring-amber-400/20"],
     [stats?.totals.high_risk ?? "AES", stats ? "High Risk" : "256-bit document vault", "text-red-400", "bg-red-900/25 ring-red-400/20"],
   ];
 

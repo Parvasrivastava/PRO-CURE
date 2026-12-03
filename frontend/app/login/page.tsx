@@ -12,7 +12,6 @@ const DEMO: [string, string, string][] = [
   ["Officer (Railway)", "officer@nr.demo", "Officer@123"],
   ["Super Admin", "admin@procure.demo", "SuperAdmin@123"],
 ];
-const DEMO_TOTP = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
 
 type Setup = Extract<LoginResult, { status: "setup_required" }>;
 
@@ -93,7 +92,7 @@ export default function LoginPage() {
             <a className="mt-2 block break-all font-mono text-[11px] text-brand-700 underline dark:text-brand-100" href={setup.totp.otpauth_uri}>{setup.totp.otpauth_uri}</a>
           </div>
         )}
-        {(needsCode || setup) && (
+        {(needsCode || setup?.totp_required) && (
           <div>
             <label className="label" htmlFor="totp">6-digit authenticator code</label>
             <input id="totp" className="input text-center font-mono text-xl tracking-[0.4em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="\d{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required autoFocus />
@@ -111,8 +110,6 @@ export default function LoginPage() {
               {label}: {mail}
             </button>
           ))}
-          <div className="mt-2">Authenticator key for all demo accounts:</div>
-          <div className="break-all font-mono font-bold">{DEMO_TOTP}</div>
         </div>
       )}
     </div>

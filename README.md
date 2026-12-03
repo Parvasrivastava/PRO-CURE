@@ -43,18 +43,14 @@ Read from real environment variables or from the git-ignored `backend/.env`. See
 | `GEMINI_FALLBACK_MODEL` | no | Default `gemini-3.5-flash-lite`, used when the main model is overloaded; `none` disables it |
 | `GEMINI_BACKEND` | no | `aistudio` (default) or `vertex` |
 | `VERTEX_PROJECT`, `VERTEX_LOCATION`, `VERTEX_ACCESS_TOKEN` | no | For Vertex AI with an access token; without a token, `vertex` uses `GEMINI_API_KEY` in express mode |
+| `REQUIRE_TOTP` | no | `1` adds an authenticator-app (TOTP) code to every login. Off by default |
 | `PORTAL_KEYS` | no | `CODE:key` pairs for the ingest API; default `<code>-demo-key` |
 | `ENABLE_API_DOCS` | no | `1` turns on `/docs` (off by default) |
 
 ## Demo logins
-Demo data only. All demo accounts share one authenticator key:
+Demo data only. Sign in with email and password.
 
-**`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (add it to any authenticator app as a time-based key)
-
-Or print the current code:
-```powershell
-cd backend; .\.venv\Scripts\python.exe -c "import pyotp, seed; print(pyotp.TOTP(seed.DEMO_TOTP_SECRET).now())"
-```
+If you turn on `REQUIRE_TOTP=1`, all demo accounts share the authenticator key **`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (time-based).
 
 | Role | Email | Password | Agency |
 |---|---|---|---|
@@ -68,7 +64,7 @@ To reset the demo data, sign in as the Super Admin and call `POST /api/v1/seed`,
 ## 3-minute demo script for judges
 Sign in as **officer@cpcl.demo** before you start.
 
-1. **Access (0:00).** Show the login page: no signup, no bidder accounts, a 6-digit code on every sign-in, lockout after 5 failures.
+1. **Access (0:00).** Show the login page: no signup, no bidder accounts, lockout after 5 failures.
 2. **Hub and collusion (0:25).** Open **Portal Hub**, then **Collusion**. Three firms that each looked clean on their own portal share one IP and device, consecutive SBI EMD numbers and a director, Rakesh Verma, and took turns winning L1.
 3. **Bid router (0:55).** Open **Verify a Bid**, paste `CPCL/PUR/2026/0912` and detect. Point out the rule pack: required documents, 60% local content, Integrity Pact, cited sources.
 4. **Live catch (1:15).** Choose the preset **Linked to cartel** and submit. The bid scores **100 / LOW** by itself. Go to the Hub and **Run cross-portal scan**: the cluster now spans GeM, IREPS, CPPP and CPCL, and the new bid is **HIGH** risk.
@@ -82,7 +78,7 @@ Other sample files in `samples/`: a PAN card with a wrong number (upload it on t
 
 ```
 Portals (GeM, CPPP, IREPS, HRY, ODISHA, CPCL) --X-Portal-Key--> POST /hub/ingest --+
-Officer UI (Next.js) --JWT + TOTP session--> bids/resolve, compliance/verify ------+
+Officer UI (Next.js) --JWT session---------> bids/resolve, compliance/verify ------+
                                                                                     v
         portals/ rule pack --> compliance.py: 8 statutory checks + portal checks --> score, risk
         PDF --> vault.py (AES-256-GCM) --> gemini_client.py (extract) --> ai_checks.py (flags only)
@@ -110,7 +106,7 @@ Officer UI (Next.js) --JWT + TOTP session--> bids/resolve, compliance/verify ---
 ### Security model
 - **Roles:** Super Admin manages agencies and accounts and cannot read bids. Procurement Officers evaluate. Auditors are read-only and see the audit log.
 - **Agency isolation** is enforced on every query. The collusion scan runs across all agencies; members of a cluster at other agencies appear only as "restricted".
-- **Sessions:** TOTP on every sign-in, 15-minute idle tokens with refresh, server-side logout, 15-minute lockout after 5 failures. Anonymous requests get 401 on everything except `/` and `/auth/login`; portal ingest needs its API key and a signed document link is itself a short-lived credential (2 minutes).
+- **Sessions:** optional TOTP (`REQUIRE_TOTP=1`), 15-minute idle tokens with refresh, server-side logout, 15-minute lockout after 5 failures. Anonymous requests get 401 on everything except `/` and `/auth/login`; portal ingest needs its API key and a signed document link is itself a short-lived credential (2 minutes).
 - **At rest:** documents are AES-256-GCM with a per-file key wrapped by `VAULT_KEY`; PAN, GSTIN, directors, signatory, finding evidence, AI output and cluster details are encrypted in SQLite. Plaintext files are never written to disk. Company names and bid prices are not encrypted.
 - **AI privacy:** with a Gemini key, uploaded PDFs are sent to Google for extraction. The chatbot receives rule text and your agency's scores and findings, never files, PANs, GSTINs or director names. Results are cached by file hash.
 
@@ -132,5 +128,5 @@ Officer UI (Next.js) --JWT + TOTP session--> bids/resolve, compliance/verify ---
 - Statutory checks are simulated. Production would call ITD, GSTN, MCA21, EPFO and DigiLocker.
 - Bid ID patterns and rule packs are configurable examples, not official specifications.
 - The offline mock reader only reads simple text PDFs; scanned documents need Gemini.
-- Authenticator setup shows a key and `otpauth://` link, not a QR image.
+- With `REQUIRE_TOTP=1`, authenticator setup shows a key and `otpauth://` link, not a QR image.
 - Keys live in a `.env` file; production would use a key management service.

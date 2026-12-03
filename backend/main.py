@@ -163,7 +163,7 @@ class LoginIn(BaseModel):
 
 class FirstLoginIn(BaseModel):
     new_password: Optional[str] = None
-    totp: str
+    totp: Optional[str] = None
 
 
 class ProfileIn(BaseModel):
@@ -303,22 +303,23 @@ def login(body: LoginIn, conn=Depends(get_conn)):
     if not auth.verify_password(body.password, u["password_hash"], u["salt"]):
         _record_failure(conn, u, "wrong password")
 
-    if u["must_change_password"] or not u["totp_enabled"]:
+    enrol = config.REQUIRE_TOTP and not u["totp_enabled"]
+    if u["must_change_password"] or enrol:
         secret = vault.dec(u["totp_secret_enc"]) if u["totp_secret_enc"] else None
-        enrol = not u["totp_enabled"]
         if enrol and not secret:
             secret = auth.new_totp_secret()
             conn.execute("UPDATE users SET totp_secret_enc=? WHERE id=?", (vault.enc(secret), u["id"]))
         token, ttl = _start_session(conn, u, "setup")
         audit.append(conn, "auth", u["id"], "first_login_started", _actor(u), {})
         return {"status": "setup_required", "setup_token": token, "expires_in": ttl,
-                "must_change_password": u["must_change_password"],
+                "must_change_password": u["must_change_password"], "totp_required": config.REQUIRE_TOTP,
                 "totp": {"secret": secret, "otpauth_uri": auth.totp_uri(secret, u["email"])} if enrol else None}
 
-    if not (body.totp or "").strip():
-        return {"status": "totp_required"}
-    if not auth.verify_totp(vault.dec(u["totp_secret_enc"]), body.totp):
-        _record_failure(conn, u, "wrong authenticator code")
+    if config.REQUIRE_TOTP:
+        if not (body.totp or "").strip():
+            return {"status": "totp_required"}
+        if not auth.verify_totp(vault.dec(u["totp_secret_enc"]), body.totp):
+            _record_failure(conn, u, "wrong authenticator code")
     return _full_login(conn, u)
 
 
@@ -335,12 +336,14 @@ def first_login(body: FirstLoginIn, session: dict = Depends(setup_session), conn
         if auth.verify_password(body.new_password, u["password_hash"], u["salt"]):
             raise HTTPException(400, "The new password must differ from the temporary one")
         updates["password_hash"], updates["salt"] = auth.hash_password(body.new_password)
-    if not auth.verify_totp(vault.dec(u["totp_secret_enc"]), body.totp):
-        _record_failure(conn, u, "wrong authenticator code during setup")
-    updates.update(totp_enabled=1, must_change_password=0)
+    if config.REQUIRE_TOTP:
+        if not auth.verify_totp(vault.dec(u["totp_secret_enc"]), body.totp or ""):
+            _record_failure(conn, u, "wrong authenticator code during setup")
+        updates["totp_enabled"] = 1
+    updates["must_change_password"] = 0
     conn.execute(f"UPDATE users SET {', '.join(f'{k}=?' for k in updates)} WHERE id=?", [*updates.values(), u["id"]])
     conn.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (u["id"],))
-    audit.append(conn, "auth", u["id"], "first_login_completed", _actor(u), {"totp_enrolled": True})
+    audit.append(conn, "auth", u["id"], "first_login_completed", _actor(u), {"totp_enrolled": config.REQUIRE_TOTP})
     u = row_to_dict(conn.execute("SELECT * FROM users WHERE id=?", (u["id"],)).fetchone())
     return _full_login(conn, u)
 

@@ -55,4 +55,7 @@ VERTEX_LOCATION = os.environ.get("VERTEX_LOCATION", "").strip() or "us-central1"
 VERTEX_ACCESS_TOKEN = os.environ.get("VERTEX_ACCESS_TOKEN", "").strip()
 GEMINI_TIMEOUT = float(os.environ.get("GEMINI_TIMEOUT", "30"))
 
+# Authenticator-app (TOTP) second step at login. Off unless REQUIRE_TOTP=1.
+REQUIRE_TOTP = os.environ.get("REQUIRE_TOTP", "").strip() == "1"
+
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")

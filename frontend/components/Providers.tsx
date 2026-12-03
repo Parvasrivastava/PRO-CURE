@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, getToken, setToken, UNAUTHORIZED_EVENT, type User } from "@/lib/api";
+import { api, ApiError, getToken, setToken, UNAUTHORIZED_EVENT, type User } from "@/lib/api";
 import { translate, type Key, type Lang } from "@/lib/i18n";
 
 type FontScale = "sm" | "md" | "lg";
@@ -29,7 +29,7 @@ interface AuthCtx {
 export type LoginResult =
   | { status: "ok"; user: User }
   | { status: "totp_required" }
-  | { status: "setup_required"; setup_token: string; must_change_password: boolean; totp: { secret: string; otpauth_uri: string } | null };
+  | { status: "setup_required"; setup_token: string; must_change_password: boolean; totp_required: boolean; totp: { secret: string; otpauth_uri: string } | null };
 
 const IDLE_MS = 15 * 60 * 1000;
 
@@ -78,9 +78,12 @@ export function Providers({ children }: { children: ReactNode }) {
     }
     try {
       setUser(await api<User>("/auth/me"));
-    } catch {
-      setToken(null);
-      setUser(null);
+    } catch (err) {
+      // Only a rejected session signs the officer out, not a slow or restarting server.
+      if (err instanceof ApiError && err.status === 401) {
+        setToken(null);
+        setUser(null);
+      }
     } finally {
       setReady(true);
     }

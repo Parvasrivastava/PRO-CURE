@@ -48,7 +48,7 @@ function Admin() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title={t("nav_users")} sub="Only the Super Admin creates accounts. New users get a temporary password and must set a new one and an authenticator at first sign-in." />
+      <PageTitle title={t("nav_users")} sub="Only the Super Admin creates accounts. New users get a temporary password and must set a new one at first sign-in." />
       <ErrorNote error={error} />
       {temp && (
         <div className="card border-l-4 border-l-saffron">
@@ -129,7 +129,7 @@ function Admin() {
                 <td className="px-3 py-2 text-xs">{u.role}</td>
                 <td className="px-3 py-2 text-xs">{u.agency?.name}</td>
                 <td className="px-3 py-2 text-xs">
-                  {!u.is_active ? "disabled" : u.locked ? <b className="text-red-600">locked</b> : u.must_change_password || !u.totp_enabled ? "awaiting first sign-in" : "active · 2FA"}
+                  {!u.is_active ? "disabled" : u.locked ? <b className="text-red-600">locked</b> : u.must_change_password ? "awaiting first sign-in" : "active"}
                 </td>
                 <td className="px-3 py-2">
                   <div className="flex flex-wrap gap-1">
@@ -137,7 +137,6 @@ function Admin() {
                     {u.role !== "Super Admin" && (
                       <>
                         <button className="btn-ghost py-1 text-xs" onClick={() => patch(u, { reset_password: true })}>Reset password</button>
-                        <button className="btn-ghost py-1 text-xs" onClick={() => patch(u, { reset_totp: true })}>Reset 2FA</button>
                         <button className="btn-ghost py-1 text-xs" onClick={() => patch(u, { is_active: !u.is_active })}>{u.is_active ? "Disable" : "Enable"}</button>
                       </>
                     )}
