@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ErrorNote, PageTitle } from "@/components/ui";
+import { ErrorNote, PageTitle, RequireAuth } from "@/components/ui";
 import { useAuth, usePrefs } from "@/components/Providers";
 import { api } from "@/lib/api";
 
@@ -13,17 +13,16 @@ interface Ticket {
   created_at: string;
 }
 
-export default function SupportPage() {
+function Support() {
   const { t } = usePrefs();
   const { user } = useAuth();
-  const [form, setForm] = useState({ subject: "", category: "Technical", description: "", email: "" });
+  const [form, setForm] = useState({ subject: "", category: "Technical", description: "" });
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [done, setDone] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (user) {
-      setForm((f) => ({ ...f, email: user.email }));
       api<Ticket[]>("/support/tickets").then(setTickets).catch(() => {});
     }
   }, [user, done]);
@@ -60,10 +59,6 @@ export default function SupportPage() {
             <label className="label">{t("description")}</label>
             <textarea className="input" rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} required minLength={5} />
           </div>
-          <div>
-            <label className="label">{t("email")}</label>
-            <input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-          </div>
           <ErrorNote error={error} />
           {done && <p className="text-sm text-green-700">Ticket #{done} created.</p>}
           <button className="btn-primary">{t("submit_ticket")}</button>
@@ -84,5 +79,13 @@ export default function SupportPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function SupportPage() {
+  return (
+    <RequireAuth roles={["Super Admin", "Procurement Officer", "Auditor"]}>
+      <Support />
+    </RequireAuth>
   );
 }

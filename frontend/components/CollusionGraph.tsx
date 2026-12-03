@@ -53,16 +53,16 @@ export function CollusionGraph({ cluster }: { cluster: Cluster }) {
         {cluster.companies.map((c) => {
           const p = pos.get(c.key)!;
           return (
-            <g key={c.key} className="cursor-pointer" onClick={() => router.push(`/dashboard/${c.application_ids[0]}`)}>
+            <g key={c.key} className={c.application_ids.length ? "cursor-pointer" : ""} onClick={() => c.application_ids.length && router.push(`/dashboard/${c.application_ids[0]}`)}>
               <circle cx={p.x} cy={p.y} r={30} fill="white" stroke="#0f2557" strokeWidth={2} />
               {c.portals.map((code, j) => (
                 <circle key={code} cx={p.x - ((c.portals.length - 1) * 9) / 2 + j * 9} cy={p.y + 8} r={4} fill={PORTAL_COLORS[code] ?? "#475569"} />
               ))}
               <text x={p.x} y={p.y - 2} textAnchor="middle" fontSize="11" fontWeight="700" fill="#0f2557">
-                {c.company_name.split(" ")[0]}
+                {c.restricted ? "Restricted" : c.company_name.split(" ")[0]}
               </text>
               <text x={p.x} y={p.y + 46} textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.7}>
-                {c.pan}
+                {c.restricted ? "other agency" : `${c.application_ids.length} bid(s)`}
               </text>
             </g>
           );

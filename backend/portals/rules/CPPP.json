@@ -1,0 +1,76 @@
+{
+  "code": "CPPP",
+  "name": "Central Public Procurement Portal",
+  "sources": [
+    "GFR 2017 Rules 159-160 (e-procurement)",
+    "GFR 2017 Rule 170",
+    "CVC Integrity Pact guidelines",
+    "MII Order 2017 (rev. 2020)"
+  ],
+  "required_documents": [
+    {
+      "name": "PAN Card",
+      "doc_type": "pan_card",
+      "must_sign": false
+    },
+    {
+      "name": "GST Certificate",
+      "doc_type": "gst_certificate",
+      "must_sign": false
+    },
+    {
+      "name": "Audited Balance Sheet",
+      "doc_type": "balance_sheet",
+      "must_sign": true
+    },
+    {
+      "name": "MII Declaration",
+      "doc_type": "mii_declaration",
+      "must_sign": true
+    }
+  ],
+  "min_local_content_pct": 50,
+  "emd": {
+    "required": true,
+    "range_pct": [
+      2,
+      5
+    ]
+  },
+  "relaxations": {
+    "mse": [
+      "EMD and tender-fee exemption with a valid Udyam registration (MSE Order 2012)",
+      "Purchase preference: L1 + 15% price band, MSE may match L1 for part of the quantity"
+    ],
+    "startup": [
+      "Prior-experience and prior-turnover criteria relaxed for DPIIT-recognised startups (DoE OM 2016)",
+      "EMD exemption"
+    ]
+  },
+  "extra_checks": [
+    {
+      "type": "emd_required",
+      "severity": "MAJOR",
+      "exempt": [
+        "mse",
+        "startup"
+      ],
+      "title": "EMD / bid security instrument missing",
+      "source": "GFR 2017 Rule 170"
+    },
+    {
+      "type": "integrity_pact",
+      "severity": "CURABLE",
+      "threshold_inr": 5000000,
+      "title": "Integrity Pact required above the threshold value",
+      "source": "CVC guidelines on Integrity Pact"
+    }
+  ],
+  "conditional_documents": [
+    {
+      "name": "Integrity Pact",
+      "doc_type": "integrity_pact",
+      "must_sign": true
+    }
+  ]
+}

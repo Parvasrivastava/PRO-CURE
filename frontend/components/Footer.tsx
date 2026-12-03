@@ -51,7 +51,7 @@ export function Footer() {
       <div className="relative border-t border-white/10">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs">
           <p className="max-w-3xl text-slate-500">{t("footer_note")}</p>
-          <p className="font-mono text-slate-500">© {year} PRO-cure · v1.0</p>
+          <p className="font-mono text-slate-500">© {year} PRO-cure · v2.0</p>
         </div>
       </div>
     </footer>

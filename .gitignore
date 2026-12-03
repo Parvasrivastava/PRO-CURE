@@ -12,6 +12,7 @@ __pycache__/
 backend/gem_database.db
 backend/gem_database.db-*
 backend/uploads/
+backend/vault/
 
 # Frontend build output
 frontend/node_modules/

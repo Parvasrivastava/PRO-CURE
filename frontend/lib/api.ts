@@ -1,12 +1,22 @@
 export type Risk = "LOW" | "MEDIUM" | "HIGH";
-export type Severity = "CURABLE" | "MAJOR" | "CRITICAL";
+export type Severity = "INFO" | "CURABLE" | "MAJOR" | "CRITICAL";
+export type Role = "Super Admin" | "Procurement Officer" | "Auditor";
+
+export interface Agency {
+  id: number;
+  name: string;
+  type: string;
+  portal_codes: string[];
+}
 
 export interface User {
   id: number;
   name: string;
   email: string;
-  role: "Procurement Officer" | "Bidder" | "Portal Admin";
+  role: Role;
   organization?: string | null;
+  agency_id: number;
+  agency: Agency | null;
   created_at: string;
 }
 
@@ -35,6 +45,67 @@ export interface Doc {
   signed: boolean;
   size?: number;
   filename?: string;
+  document_id?: number;
+  rejected?: boolean;
+}
+
+export interface AiField {
+  value: string | number | boolean | null;
+  confidence: number;
+}
+
+export interface VaultDocument {
+  id: number;
+  application_id: number;
+  name: string;
+  doc_type: string;
+  filename: string;
+  size: number;
+  sha256: string;
+  declared_signed: boolean;
+  ai_fields: { mode: "gemini" | "mock"; model: string; fields: Record<string, AiField>; error?: string | null } | null;
+  ai_mode: string | null;
+  status: "active" | "superseded" | "rejected";
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface RuleDoc {
+  name: string;
+  doc_type: string;
+  must_sign: boolean;
+}
+
+export interface RulePack {
+  code: string;
+  name: string;
+  sources: string[];
+  required_documents: RuleDoc[];
+  conditional_documents: RuleDoc[];
+  min_local_content_pct: number;
+  emd: { required: boolean; range_pct: [number, number]; note?: string };
+  relaxations: { mse: string[]; startup: string[] };
+  extra_checks: { type: string; severity: Severity; title: string; source?: string; threshold_inr?: number }[];
+}
+
+export interface ResolveResult {
+  bid_id: string;
+  portal: { code: string; name: string; operator: string; pattern: string; example: string };
+  rules: RulePack;
+  tender: (Partial<Tender> & { your_agency: boolean; agency: string | null }) | null;
+}
+
+export interface SupportedFormat {
+  code: string;
+  name: string;
+  pattern: string;
+  example: string;
+}
+
+export interface AiStatus {
+  mode: "gemini" | "mock";
+  model: string;
+  backend: string;
 }
 
 export interface Check {
@@ -51,11 +122,17 @@ export interface Finding {
   id: number;
   application_id: number;
   cluster_id: number | null;
-  source: "compliance" | "collusion";
+  source: "compliance" | "collusion" | "ai";
   type: string;
   severity: Severity;
   title: string;
   evidence: Record<string, unknown>;
+  review_status: "open" | "accepted" | "overridden" | "rejected";
+  reviewed_by: string | null;
+  review_remarks: string | null;
+  reviewed_at: string | null;
+  confidence: number | null;
+  document_id: number | null;
 }
 
 export interface Application {
@@ -90,9 +167,10 @@ export interface Application {
 export interface ClusterCompany {
   key: string;
   company_name: string;
-  pan: string;
   portals: string[];
   application_ids: number[];
+  restricted?: boolean;
+  restricted_applications?: number;
 }
 
 export interface ClusterEdge {
@@ -107,6 +185,7 @@ export interface Cluster {
   label: string;
   portals: string[];
   application_ids: number[];
+  restricted_applications: number;
   companies: ClusterCompany[];
   signals: { type: string; label: string; count: number }[];
   edges: ClusterEdge[];
@@ -118,10 +197,21 @@ export interface ApplicationDetail extends Application {
   findings: Finding[];
   clusters: Cluster[];
   checks: Check[];
+  documents: VaultDocument[];
+  rules: RulePack | null;
+  agency: string | null;
+}
+
+export interface ReviewItem extends Application {
+  reasons: string[];
+  open_findings: number;
+  total_findings: number;
 }
 
 export interface AuditEntry {
   id: number;
+  entity_type: string;
+  entity_id: string;
   action: string;
   actor: string;
   payload: Record<string, unknown>;
@@ -137,7 +227,8 @@ export interface HubStats {
     flagged: number;
     risk: Record<Risk, number>;
   })[];
-  totals: { applications: number; high_risk: number; clusters: number; clarifications: number; avg_score: number };
+  totals: { applications: number; high_risk: number; clusters: number; clarifications: number; avg_score: number; review: number | null };
+  ai: AiStatus;
   last_scan: null | {
     at: string;
     applications_scanned: number;
@@ -175,28 +266,42 @@ export function setToken(token: string | null) {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public detail?: unknown) {
     super(message);
   }
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** Fired when the server says the session is gone, so the UI can return to the login screen. */
+export const UNAUTHORIZED_EVENT = "gem:unauthorized";
+
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   const token = getToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
   if (init.body && !(init.body instanceof FormData)) headers.set("Content-Type", "application/json");
   const res = await fetch(`/api/v1${path}`, { ...init, headers });
   if (!res.ok) {
-    let detail = res.statusText;
+    let detail: unknown = res.statusText;
     try {
-      const body = await res.json();
-      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+      detail = (await res.json()).detail;
     } catch {
       /* not json */
     }
-    throw new ApiError(res.status, detail);
+    const message =
+      typeof detail === "string"
+        ? detail
+        : ((detail as { message?: string } | null)?.message ?? JSON.stringify(detail));
+    if (res.status === 401 && token && !path.startsWith("/auth/login") && !path.startsWith("/auth/first-login")) {
+      setToken(null);
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw new ApiError(res.status, message, detail);
   }
-  return res.json() as Promise<T>;
+  return res;
+}
+
+export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await apiFetch(path, init)).json() as Promise<T>;
 }
 
 export const inr = (n: number | null | undefined) =>

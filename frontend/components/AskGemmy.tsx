@@ -3,22 +3,31 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api } from "@/lib/api";
-import { usePrefs } from "./Providers";
+import { useAuth, usePrefs } from "./Providers";
+import { AiBadge } from "./ui";
 
 interface Msg {
   from: "user" | "bot";
   text: string;
   actions?: { label: string; href: string }[];
+  citations?: { source: string; section: string }[];
+  mode?: string;
 }
 
+const HELLO: Msg = { from: "bot", text: "Namaste! Try: 'What is the MII minimum local content?', 'show clusters', 'how many high-risk bids', 'why was Shreeji flagged'." };
+
 export function AskGemmy() {
+  const { user } = useAuth();
+  // Signed-in users only; remounting per user clears the conversation on logout.
+  return user ? <Chat key={user.id} /> : null;
+}
+
+function Chat() {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [msgs, setMsgs] = useState<Msg[]>([
-    { from: "bot", text: "Namaste! Try: 'show clusters', 'how many high-risk bids', 'why was Shreeji flagged', 'what is MII'." },
-  ]);
+  const [msgs, setMsgs] = useState<Msg[]>([HELLO]);
 
   async function send(text: string) {
     if (!text.trim()) return;
@@ -26,13 +35,14 @@ export function AskGemmy() {
     setInput("");
     setBusy(true);
     try {
-      const r = await api<{ reply: string; actions: Msg["actions"] }>("/assistant/chat", {
+      const open = window.location.pathname.match(/^\/dashboard\/(\d+)/);
+      const r = await api<{ reply: string; actions: Msg["actions"]; citations: Msg["citations"]; mode: string }>("/assistant/chat", {
         method: "POST",
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, application_id: open ? Number(open[1]) : null }),
       });
-      setMsgs((m) => [...m, { from: "bot", text: r.reply, actions: r.actions }]);
+      setMsgs((m) => [...m, { from: "bot", text: r.reply, actions: r.actions, citations: r.citations, mode: r.mode }]);
     } catch {
-      setMsgs((m) => [...m, { from: "bot", text: "The assistant is offline. Is the backend running on port 8000?" }]);
+      setMsgs((m) => [...m, { from: "bot", text: "The assistant could not be reached. Is the backend running?" }]);
     } finally {
       setBusy(false);
     }
@@ -56,6 +66,12 @@ export function AskGemmy() {
                 >
                   {m.text}
                 </div>
+                {m.citations && m.citations.length > 0 && (
+                  <div className="mt-1 text-[11px] text-slate-500">
+                    {m.citations.map((c) => <div key={c.source + c.section}>Source: {c.source} › {c.section}</div>)}
+                  </div>
+                )}
+                {m.mode && <div className="mt-1"><AiBadge mode={m.mode} /></div>}
                 {m.actions && m.actions.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">
                     {m.actions.map((a) => (

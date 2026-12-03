@@ -1,0 +1,10 @@
+# Central Public Procurement Portal rule pack (CPPP) (summary, configurable example)
+
+## CPPP required documents
+Central Public Procurement Portal bids need these documents: PAN Card, GST Certificate, Audited Balance Sheet (must be signed), MII Declaration (must be signed). Conditional document: Integrity Pact.
+
+## CPPP local content and EMD
+The minimum Make in India local content for CPPP is 50%. EMD is normally 2% to 5% of the estimated value. An EMD or bid security instrument is required unless the bidder is a registered MSE or a recognised startup. An Integrity Pact is required when the tender value is Rs 5,000,000 or more.
+
+## CPPP bid ID format and sources
+A CPPP bid ID looks like 2026_MoPNG_833317_1. Sources cited: GFR 2017 Rules 159-160 (e-procurement), GFR 2017 Rule 170, CVC Integrity Pact guidelines, MII Order 2017 (rev. 2020).

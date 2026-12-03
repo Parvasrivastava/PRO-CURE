@@ -1,8 +1,8 @@
 # PRO-cure
 
-One shared compliance and audit service for India's public procurement portals: GeM, CPPP (eProcure), IREPS, state portals and PSU buyers.
+One shared compliance and audit service for India's public procurement portals: GeM, CPPP (eProcure), IREPS, Haryana, Odisha and PSU buyers such as CPCL.
 
-Each bid goes through 8 statutory checks. The hub keeps curable defects separate from fraud, and it finds **cartels that operate across portals**, which no single portal can see on its own. Every evaluation is written to a hash-chained, tamper-evident audit log.
+Only agency staff sign in. Bids arrive through officer upload or the portal ingest API. Each bid is checked against its portal's rule pack, documents are stored encrypted and read by AI, and the hub finds **cartels that operate across portals**. Every action is written to a hash-chained, tamper-evident audit log.
 
 Prototype for **Smart India Hackathon 2026** (problem owner: CPCL / Ministry of Petroleum & Natural Gas). Every government integration (ITD, GSTN, MCA21, EPFO, DigiLocker, the debarment list) is **simulated** with deterministic rules.
 
@@ -16,10 +16,12 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-$env:JWT_SECRET = "change-me-to-a-long-random-string"   # optional in dev
-python -m uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+python make_env.py        # once: creates backend\.env with random JWT_SECRET and VAULT_KEY
+python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
-On first start the database (`backend/gem_database.db`) is created and filled with demo data. API docs are at http://localhost:8000/docs.
+Then, optionally, paste your Gemini key after `GEMINI_API_KEY=` in `backend\.env` and restart.
+
+On first start the database (`backend/gem_database.db`) is created and filled with demo data. A database from the earlier version of this project is rebuilt from the seed.
 
 **Terminal 2: frontend**
 ```powershell
@@ -27,85 +29,108 @@ cd frontend
 npm install
 npm run dev -- --port 3000
 ```
-Open http://localhost:3000.
+Open http://localhost:3000. If the backend is not on port 8000, set `$env:BACKEND_URL = "http://localhost:8001"` before `npm run dev`.
 
-**Demo logins**
-| Role | Email | Password |
+## Environment variables
+Read from real environment variables or from the git-ignored `backend/.env`. See `.env.example`.
+
+| Variable | Required | Meaning |
 |---|---|---|
-| Procurement Officer | officer@cpcl.demo | Officer@123 |
-| Bidder | bidder@demo.in | Bidder@123 |
+| `JWT_SECRET` | yes | Signs sessions and document links (32+ characters) |
+| `VAULT_KEY` | yes | 32 random bytes, base64. Encrypts documents and PII. **If you lose it, the encrypted data cannot be read.** |
+| `GEMINI_API_KEY` | no | Without it the AI features run in deterministic mock mode and the UI shows **AI offline (mock)** |
+| `GEMINI_MODEL` | no | Default `gemini-3.5-flash` |
+| `GEMINI_FALLBACK_MODEL` | no | Default `gemini-3.5-flash-lite`, used when the main model is overloaded; `none` disables it |
+| `GEMINI_BACKEND` | no | `aistudio` (default) or `vertex` |
+| `VERTEX_PROJECT`, `VERTEX_LOCATION`, `VERTEX_ACCESS_TOKEN` | no | For Vertex AI with an access token; without a token, `vertex` uses `GEMINI_API_KEY` in express mode |
+| `PORTAL_KEYS` | no | `CODE:key` pairs for the ingest API; default `<code>-demo-key` |
+| `ENABLE_API_DOCS` | no | `1` turns on `/docs` (off by default) |
 
-**Portal API keys:** use `<code>-demo-key` (for example `gem-demo-key`), or set your own with `PORTAL_KEYS` (see `.env.example`).
+## Demo logins
+Demo data only. All demo accounts share one authenticator key:
 
-To reset the demo data, log in as the officer and call `POST /api/v1/seed`. You can also delete `backend/gem_database.db` and restart the backend.
+**`JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP`** (add it to any authenticator app as a time-based key)
+
+Or print the current code:
+```powershell
+cd backend; .\.venv\Scripts\python.exe -c "import pyotp, seed; print(pyotp.TOTP(seed.DEMO_TOTP_SECRET).now())"
+```
+
+| Role | Email | Password | Agency |
+|---|---|---|---|
+| Procurement Officer | officer@cpcl.demo | Officer@123 | CPCL / MoPNG |
+| Auditor (read-only) | auditor@cpcl.demo | Auditor@123 | CPCL / MoPNG |
+| Procurement Officer | officer@nr.demo | Officer@123 | Northern Railway |
+| Super Admin | admin@procure.demo | SuperAdmin@123 | PRO-cure Administration |
+
+To reset the demo data, sign in as the Super Admin and call `POST /api/v1/seed`, or delete `backend/gem_database.db` and `backend/vault/` and restart.
 
 ## 3-minute demo script for judges
+Sign in as **officer@cpcl.demo** before you start.
 
-1. **Home (0:00).** "Every portal checks bids on its own, mostly by hand. We are one shared service they all plug into." Point out the portal cards and the 8 checks.
-2. **Hub (0:30).** Log in as the officer and open **Portal Hub**. The seed data already includes one scan: 1 cluster spanning GeM, IREPS and CPPP.
-3. **Collusion (1:00).** Open **Collusion**. Three firms each looked clean on their own portal. Seen together, they share:
-   - one IP address and one device,
-   - consecutive SBI EMD numbers,
-   - a common director, Rakesh Verma.
-   They also took turns winning L1, one tender each (the dashed ring on the graph). Click a node to open that bid.
-4. **Defect vs fraud (1:45).** Open **Dashboard** and click *Kaveri Engineering Works*. Its balance sheet is unsigned, so the result is **CURABLE**: "Request clarification", not disqualification. Upload any signed PDF as *Audited Balance Sheet*. The score jumps to 100 and the audit trail records the change.
-5. **Live catch (2:15).** Open **Verify a Bid** and choose the preset **"Linked to cartel"**, then submit. The new bid scores **100 / LOW** by itself. Go back to the Hub and **Run cross-portal scan**. The cluster grows to 4 portals, and the new bid becomes **HIGH** risk.
-6. **Audit (2:45).** On any bid, the audit trail shows "Chain verified". Print the audit certificate. If you edit one row of `audit_logs` in SQLite, the badge turns red.
+1. **Access (0:00).** Show the login page: no signup, no bidder accounts, a 6-digit code on every sign-in, lockout after 5 failures.
+2. **Hub and collusion (0:25).** Open **Portal Hub**, then **Collusion**. Three firms that each looked clean on their own portal share one IP and device, consecutive SBI EMD numbers and a director, Rakesh Verma, and took turns winning L1.
+3. **Bid router (0:55).** Open **Verify a Bid**, paste `CPCL/PUR/2026/0912` and detect. Point out the rule pack: required documents, 60% local content, Integrity Pact, cited sources.
+4. **Live catch (1:15).** Choose the preset **Linked to cartel** and submit. The bid scores **100 / LOW** by itself. Go to the Hub and **Run cross-portal scan**: the cluster now spans GeM, IREPS, CPPP and CPCL, and the new bid is **HIGH** risk.
+5. **AI + human review (1:45).** Open **Review**, pick *Orient Flow Controls* and **View PDF**. The certificate says 35% local content, the bid declared 42%. The AI only flags it; **Override** needs written remarks, recomputes the score and records your name. (To keep the finding, use **Accept**.)
+6. **Defect vs fraud (2:15).** On the Dashboard open *Kaveri Engineering Works*: an unsigned balance sheet is **CURABLE** (score 95). Upload `samples/kaveri_balance_sheet_signed.pdf` as *Audited Balance Sheet*: the score becomes 100.
+7. **Chat and audit (2:40).** Ask GeMMy "What is the MII minimum local content?" and show the citation. On any bid, the audit trail shows **Chain verified**. If you edit one row of `audit_logs` in SQLite, the badge turns red.
+
+Other sample files in `samples/`: a PAN card with a wrong number (upload it on the **Clean MSE** bid to get a PAN mismatch). Regenerate them with `python samples.py`.
 
 ## Architecture
 
 ```
-Portals (GeM, CPPP, IREPS, HRY, CPCL) --X-Portal-Key--> POST /hub/ingest --+
-Officer / bidder UI (Next.js) --JWT--> POST /compliance/verify -------------+
-                                                                            v
-                         compliance.py: 8 checks, CURABLE / MAJOR / CRITICAL, score, risk
-                                                                            v
-                    SQLite: applications, findings, clusters, audit_logs (hash chain)
-                                                                            ^
-                         collusion.py: graph over ALL portals -> clusters (POST /hub/collusion/scan)
+Portals (GeM, CPPP, IREPS, HRY, ODISHA, CPCL) --X-Portal-Key--> POST /hub/ingest --+
+Officer UI (Next.js) --JWT + TOTP session--> bids/resolve, compliance/verify ------+
+                                                                                    v
+        portals/ rule pack --> compliance.py: 8 statutory checks + portal checks --> score, risk
+        PDF --> vault.py (AES-256-GCM) --> gemini_client.py (extract) --> ai_checks.py (flags only)
+                                                                                    v
+              SQLite: agencies, applications (PII encrypted), findings, audit_logs (hash chain)
+                                                                                    ^
+                          collusion.py: graph over ALL portals --> clusters
 ```
 
 | Backend file | Purpose |
 |---|---|
-| `main.py` | FastAPI routes, role-based access, uploads, portal ingest |
-| `compliance.py` | 8 checks and the severity model (pure functions) |
-| `collusion.py` | Cross-portal cartel detection (pure functions) |
-| `service.py` | Database operations used by the routes |
-| `audit.py` | Hash-chained audit log and chain verification |
-| `auth.py` | Salted PBKDF2 passwords (standard library), JWT |
-| `seed.py` | Demo data, including the cartel scenario |
-| `assistant.py` | Rule-based "Ask GeMMy" assistant that answers from live data |
+| `main.py` | Routes, sessions, role and agency enforcement |
+| `auth.py` | Passwords, TOTP, JWT, lockout settings, signed links |
+| `vault.py` | File and field encryption, keyed search hashes |
+| `portals/` | `registry.json` (bid ID patterns) and `rules/<CODE>.json` (rule packs) |
+| `compliance.py` | Rule engine and scoring (pure functions) |
+| `gemini_client.py` | The only module that calls Gemini; retries, fallback, cache, mock |
+| `ai_checks.py` | Compares AI-read fields with declared data |
+| `service.py` | Database operations, agency scoping, review queue |
+| `collusion.py` | Cross-portal cartel detection |
+| `assistant.py`, `knowledge/` | Ask GeMMy: TF-IDF retrieval, grounded answers, offline fallback |
+| `audit.py` | Hash-chained audit log |
+| `seed.py`, `samples.py` | Demo data and sample PDFs |
+
+### Security model
+- **Roles:** Super Admin manages agencies and accounts and cannot read bids. Procurement Officers evaluate. Auditors are read-only and see the audit log.
+- **Agency isolation** is enforced on every query. The collusion scan runs across all agencies; members of a cluster at other agencies appear only as "restricted".
+- **Sessions:** TOTP on every sign-in, 15-minute idle tokens with refresh, server-side logout, 15-minute lockout after 5 failures. Anonymous requests get 401 on everything except `/` and `/auth/login`; portal ingest needs its API key and a signed document link is itself a short-lived credential (2 minutes).
+- **At rest:** documents are AES-256-GCM with a per-file key wrapped by `VAULT_KEY`; PAN, GSTIN, directors, signatory, finding evidence, AI output and cluster details are encrypted in SQLite. Plaintext files are never written to disk. Company names and bid prices are not encrypted.
+- **AI privacy:** with a Gemini key, uploaded PDFs are sent to Google for extraction. The chatbot receives rule text and your agency's scores and findings, never files, PANs, GSTINs or director names. Results are cached by file hash.
 
 ### Scoring
-- Every bid starts at 100. Each finding deducts points:
-  - **CURABLE** −5, for example an unsigned document or a missing document;
-  - **MAJOR** −15, for example a Make in India shortfall, a GSTIN–PAN mismatch, or an EPFO default;
-  - **CRITICAL** −50, for example debarment, a forged document, or collusion.
-- Risk: **HIGH** if there is any CRITICAL finding or the score is below 50. **MEDIUM** for scores 50–74. **LOW** for 75 and above. The UI colours use exactly the same bands.
-- Only CRITICAL findings recommend disqualification. A bid whose findings are all CURABLE gets "Request clarification".
-
-### Collusion signals
-These are detected between *different* companies (different PANs), across all portals:
-- **Shared IP / device:** the same IP address or device fingerprint.
-- **Consecutive EMDs:** EMD instrument numbers with the same prefix whose numbers differ by 5 or less.
-- **Common director:** at least one director name in common.
-- **Identical quote:** the same price on the same tender.
-- **Bid rotation:** inside a linked group, 2 or more different members win L1 across 3 or more tenders.
+- Every bid starts at 100: **CURABLE** −5, **MAJOR** −15, **CRITICAL** −50. **INFO** (low AI confidence) deducts nothing and only sends the bid to review.
+- Risk: **HIGH** if there is any CRITICAL finding or the score is below 50, **MEDIUM** for 50–74, **LOW** from 75.
+- The AI never sets a score. Overridden findings stop counting; **Reject** also rejects the supporting document and asks for clarification.
 
 ## Main API (prefix `/api/v1`)
-- **Auth:** `auth/signup`, `auth/login`, `auth/me` (GET, PUT)
-- **Portals and tenders:** `portals`, `tenders`
-- **Compliance:**
-  - `compliance/verify`
-  - `compliance/applications`, with filters `?portal=&risk=&status=&q=`
-  - `compliance/applications/{id}`
-  - `…/{id}/verdict` (officer only)
-  - `…/{id}/audit`
-  - `…/{id}/documents` (PDF upload)
-- **Hub:** `hub/stats`, `hub/ingest`, `hub/collusion/scan` (officer only), `hub/collusion/clusters`
-- **Other:** `notifications`, `support/tickets`, `assistant/chat`, `seed` (officer only)
+- **Auth:** `auth/login`, `auth/first-login`, `auth/refresh`, `auth/logout`, `auth/me`
+- **Admin:** `admin/agencies`, `admin/users`
+- **Bids:** `bids/resolve`, `portals/{code}/rules`, `tenders`, `compliance/verify`, `compliance/applications[/{id}]`, `…/verdict`, `…/audit`, `…/documents`
+- **Documents:** `documents/{id}`, `documents/{id}/link`, `documents/{id}/extract`
+- **Review:** `review`, `findings/{id}/review`
+- **Hub:** `hub/stats`, `hub/ingest`, `hub/collusion/scan`, `hub/collusion/clusters`
+- **Other:** `audit`, `ai/status`, `assistant/chat`, `notifications`, `support/tickets`, `seed`
 
 ## Known limits (prototype)
-- Statutory checks are simulated. Production would call ITD, GSTN, MCA21, EPFO and DigiLocker through API Setu or a KYB vendor.
-- Uploaded PDFs are hashed and stored. There is no OCR yet.
-- The assistant uses rules, not an LLM.
+- Statutory checks are simulated. Production would call ITD, GSTN, MCA21, EPFO and DigiLocker.
+- Bid ID patterns and rule packs are configurable examples, not official specifications.
+- The offline mock reader only reads simple text PDFs; scanned documents need Gemini.
+- Authenticator setup shows a key and `otpauth://` link, not a QR image.
+- Keys live in a `.env` file; production would use a key management service.

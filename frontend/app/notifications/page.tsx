@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { PageTitle } from "@/components/ui";
+import { PageTitle, RequireAuth } from "@/components/ui";
 import { usePrefs } from "@/components/Providers";
 import { api, type Notification } from "@/lib/api";
 
-export default function NotificationsPage() {
+function Notifications() {
   const { t } = usePrefs();
   const [items, setItems] = useState<Notification[]>([]);
 
@@ -35,5 +35,13 @@ export default function NotificationsPage() {
         {items.length === 0 && <p className="text-slate-500">No notifications.</p>}
       </div>
     </div>
+  );
+}
+
+export default function NotificationsPage() {
+  return (
+    <RequireAuth roles={["Super Admin", "Procurement Officer", "Auditor"]}>
+      <Notifications />
+    </RequireAuth>
   );
 }

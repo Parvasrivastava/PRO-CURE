@@ -1,0 +1,10 @@
+# Government e-Marketplace rule pack (GEM) (summary, configurable example)
+
+## GEM required documents
+Government e-Marketplace bids need these documents: PAN Card, GST Certificate, Audited Balance Sheet (must be signed), MII Declaration (must be signed).
+
+## GEM local content and EMD
+The minimum Make in India local content for GEM is 50%. EMD is normally 2% to 5% of the estimated value. An EMD or bid security instrument is required unless the bidder is a registered MSE or a recognised startup.
+
+## GEM bid ID format and sources
+A GEM bid ID looks like GEM/2026/B/7401122. Sources cited: GFR 2017 Rule 149, GeM GTC, MII Order 2017 (rev. 2020), MSE Order 2012.

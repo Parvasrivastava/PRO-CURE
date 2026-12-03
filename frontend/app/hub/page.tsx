@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { ErrorNote, PageTitle, PortalBadge } from "@/components/ui";
+import { ErrorNote, PageTitle, PortalBadge, RequireAuth } from "@/components/ui";
 import { useAuth, usePrefs } from "@/components/Providers";
 import { api, type HubStats } from "@/lib/api";
 
-export default function HubPage() {
+function Hub() {
   const { t } = usePrefs();
-  const { isOfficer, user } = useAuth();
+  const { isOfficer } = useAuth();
   const [stats, setStats] = useState<HubStats | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,13 +37,9 @@ export default function HubPage() {
         title={t("nav_hub")}
         sub="Every connected portal sends bids here. The hub sees all of them at once, which is how cross-portal cartels get caught."
         right={
-          user ? (
-            <button className="btn-primary" disabled={busy || !isOfficer} onClick={scan} title={isOfficer ? "" : t("officer_only")}>
-              {busy ? t("scanning") : `🔍 ${t("run_scan")}`}
-            </button>
-          ) : (
-            <Link href="/login" className="btn-primary">{t("login")}</Link>
-          )
+          <button className="btn-primary" disabled={busy || !isOfficer} onClick={scan} title={isOfficer ? "" : t("officer_only")}>
+            {busy ? t("scanning") : `🔍 ${t("run_scan")}`}
+          </button>
         }
       />
       <ErrorNote error={error} />
@@ -97,5 +93,13 @@ export default function HubPage() {
   -Body '{"tender_id":6,"company_name":"Test Co","pan":"AAACT1234R","gstin":"06AAACT1234R1Z5","declared_local_content_pct":55}'`}</pre>
       </div>
     </div>
+  );
+}
+
+export default function HubPage() {
+  return (
+    <RequireAuth>
+      <Hub />
+    </RequireAuth>
   );
 }

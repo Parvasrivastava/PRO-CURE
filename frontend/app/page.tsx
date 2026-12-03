@@ -19,7 +19,7 @@ const CHECKS: [IconName, string, string][] = [
 ];
 
 const SLIDES: [string, string][] = [
-  ["5→1", "Portals · PRO-cure"],
+  ["6→1", "Portals · PRO-cure"],
   ["8", "Statutory checks"],
   ["SHA", "256-bit audit chain"],
 ];
@@ -129,17 +129,21 @@ export default function Home() {
   const [recent, setRecent] = useState<Application[]>([]);
 
   useEffect(() => {
+    if (!user || user.role === "Super Admin") {
+      setStats(null);
+      setRecent([]);
+      return;
+    }
     api<HubStats>("/hub/stats").then(setStats).catch(() => setStats(null));
-  }, []);
-  useEffect(() => {
-    if (user) api<Application[]>("/compliance/applications").then((a) => setRecent(a.slice(0, 6))).catch(() => {});
+    api<Application[]>("/compliance/applications").then((a) => setRecent(a.slice(0, 6))).catch(() => {});
   }, [user]);
 
+  // Live numbers need a login; signed-out visitors see fixed facts about the service.
   const heroTiles: [string | number, string, string, string][] = [
-    [stats?.totals.applications ?? "—", "Applications", "text-brand-200", "bg-brand-800/50 ring-brand-400/20"],
-    [stats?.portals.length ?? "—", "Portals linked", "text-green-400", "bg-green-900/25 ring-green-400/20"],
-    [stats?.totals.clarifications ?? "—", "Clarifications", "text-saffron", "bg-amber-900/25 ring-amber-400/20"],
-    [stats?.totals.high_risk ?? "—", "High Risk", "text-red-400", "bg-red-900/25 ring-red-400/20"],
+    [stats?.totals.applications ?? 8, stats ? "Applications" : "Statutory checks", "text-brand-200", "bg-brand-800/50 ring-brand-400/20"],
+    [stats?.portals.length ?? 6, "Portals linked", "text-green-400", "bg-green-900/25 ring-green-400/20"],
+    [stats?.totals.clarifications ?? "2FA", stats ? "Clarifications" : "Officer-only access", "text-saffron", "bg-amber-900/25 ring-amber-400/20"],
+    [stats?.totals.high_risk ?? "AES", stats ? "High Risk" : "256-bit document vault", "text-red-400", "bg-red-900/25 ring-red-400/20"],
   ];
 
   const impact: [IconName, string | number, string, string][] = stats
@@ -207,7 +211,7 @@ export default function Home() {
         <div className="relative border-t border-white/10 bg-brand-950/90">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-1 px-4 py-4">
             <span className="hashtag font-[family-name:var(--font-display)] text-2xl font-bold">#TransparentProcurement</span>
-            <span className="text-sm text-slate-300">PRO-cure Hub · GeM · CPPP · IREPS · Haryana e-Procurement · CPCL</span>
+            <span className="text-sm text-slate-300">PRO-cure Hub · GeM · CPPP · IREPS · Haryana · Odisha · CPCL</span>
           </div>
         </div>
         <div className="tricolor-bar h-1" />
@@ -233,7 +237,7 @@ export default function Home() {
       {stats && (
         <section>
           <h2 className="section-title">Connected Procurement Portals</h2>
-          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {stats.portals.map((p) => (
               <Link key={p.code} href={`/dashboard?portal=${p.code}`} className="card card-hover block overflow-hidden p-4">
                 <div className="absolute inset-x-0 top-0 h-1" style={{ backgroundColor: PORTAL_COLORS[p.code] ?? "#475569" }} />

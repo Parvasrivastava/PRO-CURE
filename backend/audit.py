@@ -34,6 +34,8 @@ def compute_hash(prev_hash: str, entity_type, entity_id, action, actor, payload,
 
 
 def append(conn, entity_type: str, entity_id, action: str, actor: str, payload: dict) -> dict:
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")  # two concurrent requests must not chain onto the same record
     last = conn.execute("SELECT record_hash FROM audit_logs ORDER BY id DESC LIMIT 1").fetchone()
     prev_hash = last["record_hash"] if last else GENESIS
     created_at = now_iso()

@@ -1,0 +1,53 @@
+{
+  "_comment": "Bid-ID patterns are configurable examples. Order matters: the first matching pattern wins, so specific state patterns come before the generic CPPP/GePNIC pattern.",
+  "portals": [
+    {
+      "code": "GEM",
+      "name": "Government e-Marketplace",
+      "operator": "GeM SPV, Ministry of Commerce",
+      "pattern": "^GEM/\\d{4}/B/\\d{6,8}$",
+      "example": "GEM/2026/B/7401122",
+      "rules": "rules/GEM.json"
+    },
+    {
+      "code": "IREPS",
+      "name": "Indian Railways e-Procurement System",
+      "operator": "CRIS, Ministry of Railways",
+      "pattern": "^(NR|CR|WR|ER|SR|SCR|SER|NFR|NWR|ECR)-[A-Z]{2,6}-\\d{2}-\\d{5}$",
+      "example": "NR-SIG-26-08841",
+      "rules": "rules/IREPS.json"
+    },
+    {
+      "code": "CPCL",
+      "name": "CPCL Supplier Portal",
+      "operator": "Chennai Petroleum Corporation Ltd",
+      "pattern": "^CPCL/(PUR|MAT|CON)/\\d{4}/\\d{4}$",
+      "example": "CPCL/PUR/2026/0912",
+      "rules": "rules/CPCL.json"
+    },
+    {
+      "code": "HRY",
+      "name": "Haryana e-Procurement",
+      "operator": "Government of Haryana",
+      "pattern": "^\\d{4}_HRY_\\d{4,7}_\\d{1,2}$",
+      "example": "2026_HRY_411150_1",
+      "rules": "rules/HRY.json"
+    },
+    {
+      "code": "ODISHA",
+      "name": "Odisha e-Procurement",
+      "operator": "Government of Odisha",
+      "pattern": "^\\d{4}_(ODISHA|OD)_\\d{4,7}_\\d{1,2}$",
+      "example": "2026_OD_208815_1",
+      "rules": "rules/ODISHA.json"
+    },
+    {
+      "code": "CPPP",
+      "name": "Central Public Procurement Portal (eProcure)",
+      "operator": "NIC, Ministry of Finance",
+      "pattern": "^\\d{4}_[A-Za-z0-9]+_\\d+_\\d+$",
+      "example": "2026_MoPNG_833317_1",
+      "rules": "rules/CPPP.json"
+    }
+  ]
+}

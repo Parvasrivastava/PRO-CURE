@@ -1,82 +1,140 @@
-"""'Ask GeMMy': a rule-based assistant that answers from live data.
+"""'Ask GeMMy': Gemini answers grounded in backend/knowledge/ and the officer's own live data.
 
-Keyword intents only (no LLM). Each reply can carry actions = links into the app.
+Retrieval is plain TF-IDF in pure Python (top 5 chunks). Without Gemini, the
+rule-based replies below are the offline fallback, and rule questions are
+answered by quoting the best-matching passage with a citation.
+
+Privacy: only the officer's agency data is used, and never document files,
+PANs, GSTINs or director names. PAN/GSTIN-like strings in questions are masked.
 """
+import math
+import os
 import re
+from collections import Counter
+from functools import lru_cache
 
+import gemini_client
 import service
 
-GLOSSARY = {
-    "mii": ("Make in India (MII): under DPIIT's Public Procurement (Preference to Make in India) Order 2017, "
-            "Class-I local suppliers (local content at or above the notified minimum, usually 50%) get purchase "
-            "preference. False declarations breach the Code of Integrity under GFR."),
-    "emd": ("EMD (Earnest Money Deposit) is a security a bidder pays with the bid. Consecutive EMD instrument "
-            "numbers from different bidders suggest they were bought together, a classic cartel signal."),
-    "l1": "L1 is the lowest-priced bid among technically qualified bids. It usually wins the contract.",
-    "gfr": ("GFR 2017 (General Financial Rules) set the rules for government purchases in India, including "
-            "Rule 149 (GeM) and Rule 175 (Code of Integrity)."),
-    "curable": ("A curable defect (for example an unsigned balance sheet) can be fixed by asking the bidder for "
-                "a clarification. It is not fraud and should not lead to disqualification on its own."),
-    "rotation": ("Bid rotation is when linked bidders take turns being L1 across tenders, so each wins some "
-                 "contracts while the others bid high on purpose."),
-}
+KNOWLEDGE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "knowledge")
+TOP_K = 5
+MIN_SCORE = 0.12
+_STOP = set("a an and are as at be by for from how i in is it its me must of on or our tell the their there this to "
+            "what when which who why with does do can show about rule rules please".split())
+_ID_RE = re.compile(r"\b(?:[0-9]{2})?[A-Z]{5}[0-9]{4}[A-Z](?:[0-9A-Z]{3})?\b", re.I)
 
 
-def reply(conn, message: str, user: dict | None) -> dict:
-    m = (message or "").lower().strip()
-    stats = service.hub_stats(conn)
-    t = stats["totals"]
+def _tokens(text: str) -> list[str]:
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in words if w not in _STOP]
 
-    for key, text in GLOSSARY.items():
-        if re.search(rf"\b{key}\b", m) or (key == "mii" and "make in india" in m):
-            return {"reply": text, "actions": []}
 
-    if "cluster" in m or "cartel" in m or "collusion" in m or "linked" in m:
-        clusters = service.list_clusters(conn)
-        if not clusters:
-            return {"reply": "No collusion clusters right now. Run a cross-portal scan from the Hub page.",
-                    "actions": [{"label": "Open Hub", "href": "/hub"}]}
-        lines = [f"{len(clusters)} cluster(s) found:"]
-        for c in clusters:
-            sig = ", ".join(s["label"].lower() for s in c["signals"])
-            lines.append(f"• {len(c['companies'])} bidders across {', '.join(c['portals'])}: {sig}.")
-        return {"reply": "\n".join(lines), "actions": [{"label": "View clusters", "href": "/hub/collusion"}]}
+@lru_cache(maxsize=1)
+def _index():
+    chunks = []
+    for name in sorted(os.listdir(KNOWLEDGE_DIR)):
+        if not name.endswith(".txt"):
+            continue
+        with open(os.path.join(KNOWLEDGE_DIR, name), encoding="utf-8") as fh:
+            text = fh.read()
+        title = text.splitlines()[0].lstrip("# ").strip()
+        for part in re.split(r"^## ", text, flags=re.M)[1:]:
+            section, _, body = part.partition("\n")
+            chunks.append({"source": name, "section": section.strip(), "text": body.strip(), "title": title})
+    tfs = [Counter(_tokens(f"{c['title']} {c['section']} {c['section']} {c['text']}")) for c in chunks]
+    df = Counter(t for tf in tfs for t in tf)
+    idf = {t: math.log((1 + len(chunks)) / (1 + n)) + 1 for t, n in df.items()}
+    vectors = []
+    for tf in tfs:
+        v = {t: (1 + math.log(n)) * idf[t] for t, n in tf.items()}
+        norm = math.sqrt(sum(x * x for x in v.values())) or 1
+        vectors.append({t: x / norm for t, x in v.items()})
+    return chunks, vectors, idf
 
-    if "high" in m and "risk" in m:
-        apps = service.list_applications(conn, risk="HIGH")
-        names = ", ".join(sorted({a["company_name"] for a in apps})[:6])
-        return {"reply": f"{len(apps)} high-risk bid(s). Companies: {names or 'none'}.",
-                "actions": [{"label": "Show high-risk bids", "href": "/dashboard?risk=HIGH"}]}
 
-    if "clarification" in m or "defect" in m:
-        apps = service.list_applications(conn, status="Clarification Requested")
-        return {"reply": f"{len(apps)} bid(s) are waiting for a clarification: "
-                         + (", ".join(a["company_name"] for a in apps) or "none") + ".",
-                "actions": [{"label": "Open dashboard", "href": "/dashboard?status=Clarification%20Requested"}]}
+def retrieve(question: str, k: int = TOP_K) -> list[dict]:
+    chunks, vectors, idf = _index()
+    q = Counter(_tokens(question))
+    qv = {t: n * idf.get(t, math.log(1 + len(chunks)) + 1) for t, n in q.items()}
+    norm = math.sqrt(sum(x * x for x in qv.values())) or 1
+    scored = sorted(((sum(qv[t] / norm * v.get(t, 0) for t in qv), i) for i, v in enumerate(vectors)), reverse=True)
+    return [{**{key: chunks[i][key] for key in ("source", "section", "text")}, "score": round(s, 3)}
+            for s, i in scored[:k] if s >= MIN_SCORE]
 
-    why = re.search(r"why .*?(flag|risk|high)", m)
-    if why or m.startswith("why"):
-        for a in service.list_applications(conn):
-            if a["company_name"].lower().split()[0] in m:
-                d = service.application_detail(conn, a["id"])
-                reasons = [f["title"] for f in d["findings"]] or ["No findings"]
-                return {"reply": f"{a['company_name']} ({a['portal_code']}) scored {a['score']} ({a['risk']}). "
-                                 "Reasons: " + "; ".join(reasons[:4]),
-                        "actions": [{"label": "Open evaluation", "href": f"/dashboard/{a['id']}"}]}
-        return {"reply": "Tell me the company name, e.g. 'why was Shreeji flagged?'", "actions": []}
 
-    if "portal" in m or "stat" in m or "how many" in m or "summary" in m:
-        per = "; ".join(f"{p['code']}: {p['applications']} bids ({p['risk']['HIGH']} high-risk)"
-                        for p in stats["portals"])
-        return {"reply": f"{t['applications']} bids evaluated, {t['high_risk']} high-risk, "
-                         f"{t['clusters']} collusion cluster(s), average score {t['avg_score']}. {per}.",
-                "actions": [{"label": "Open Hub", "href": "/hub"}]}
+def _bid_chunk(conn, app_id: int, agency_id) -> dict:
+    d = service.application_detail(conn, app_id, agency_id)
+    findings = "; ".join(f"{f['severity']} {f['title']} [review: {f['review_status']}]" for f in d["findings"]) or "none"
+    return {"source": "live data", "section": f"bid #{d['id']} {d['company_name']}",
+            "text": f"{d['company_name']} on {d['portal_code']} tender {d['tender']['tender_no']} scored {d['score']} "
+                    f"with {d['risk']} risk. Status: {d['status']}. Recommendation: {d['recommendation']}. "
+                    f"Findings: {findings}."}
 
-    if "verify" in m or "submit" in m or "new bid" in m:
-        return {"reply": "Use the 3-step wizard: pick portal and tender, enter company details, upload documents.",
-                "actions": [{"label": "Verify a bid", "href": "/verify"}]}
 
-    name = f", {user['name'].split()[0]}" if user else ""
-    return {"reply": f"Hi{name}! I can answer from live data. Try: 'show clusters', 'how many high-risk bids', "
-                     "'why was Shreeji flagged', 'what is MII', 'what is bid rotation'.",
-            "actions": [{"label": "Open Hub", "href": "/hub"}, {"label": "Dashboard", "href": "/dashboard"}]}
+def live_context(conn, message: str, agency_id, app_id=None) -> tuple[list[dict], list[dict]]:
+    """Return (chunks, actions) of live data relevant to the question, scoped to the agency."""
+    m = message.lower()
+    chunks, actions = [], []
+    apps = service.list_applications(conn, agency_id)
+    target = app_id
+    if not target:
+        for a in apps:
+            first = a["company_name"].lower().split()[0]
+            if len(first) > 3 and re.search(rf"\b{re.escape(first)}\b", m):
+                target = a["id"]
+                break
+    if target and (app_id is None or re.search(r"this|why|finding|score|risk|bid|flag", m)):
+        chunks.append(_bid_chunk(conn, target, agency_id))
+        actions.append({"label": "Open evaluation", "href": f"/dashboard/{target}"})
+    if re.search(r"cluster|cartel|collusion|linked", m):
+        clusters = service.list_clusters(conn, agency_id)
+        lines = [f"Cluster across {', '.join(c['portals'])} with {len(c['companies'])} bidders: "
+                 f"{', '.join(x['company_name'] for x in c['companies'])}. Signals: "
+                 f"{', '.join(s['label'] for s in c['signals'])}." for c in clusters]
+        chunks.append({"source": "live data", "section": "collusion clusters",
+                       "text": " ".join(lines) or "No collusion clusters involve your agency's bids right now."})
+        actions.append({"label": "View clusters", "href": "/hub/collusion"})
+    if re.search(r"how many|stat|summary|high.risk|clarification|pending|review", m):
+        t = service.hub_stats(conn, agency_id)["totals"]
+        high = ", ".join(a["company_name"] for a in apps if a["risk"] == "HIGH") or "none"
+        clar = ", ".join(a["company_name"] for a in apps if a["status"] == "Clarification Requested") or "none"
+        chunks.append({"source": "live data", "section": "agency statistics",
+                       "text": f"Your agency has {t['applications']} bids evaluated, {t['high_risk']} high-risk, "
+                               f"{t['clusters']} collusion cluster(s), average score {t['avg_score']}. High-risk: {high}. "
+                               f"Waiting for clarification: {clar}."})
+        actions.append({"label": "Open dashboard", "href": "/dashboard"})
+    return chunks, actions
+
+
+def reply(conn, message: str, user: dict, app_id=None) -> dict:
+    agency_id = user["agency_id"] if user["agency_id"] is not None else -1
+    question = _ID_RE.sub("[redacted id]", message.strip())
+    live, actions = live_context(conn, question, agency_id, app_id)
+    rules = retrieve(question)
+    if gemini_client.enabled():
+        result = gemini_client.answer(question, live + rules)
+        if result["mode"] == "gemini":
+            return {"reply": result["answer"], "citations": result["citations"], "actions": actions, "mode": "gemini"}
+    return _offline(question, live, rules, actions, user)
+
+
+def _offline(question: str, live: list, rules: list, actions: list, user: dict) -> dict:
+    m = question.lower()
+    if live:
+        return {"reply": "\n\n".join(c["text"] for c in live[:2]),
+                "citations": [{"source": c["source"], "section": c["section"]} for c in live[:2]],
+                "actions": actions, "mode": "mock"}
+    if re.search(r"verify|submit|new bid", m):
+        return {"reply": "Open Verify a Bid: enter the bid ID, check the detected portal and its rules, "
+                         "add company details and upload the PDFs.",
+                "citations": [], "actions": [{"label": "Verify a bid", "href": "/verify"}], "mode": "mock"}
+    if re.fullmatch(r"\W*(hi|hello|hey|help|namaste)\W*", m):
+        name = user["name"].split()[0]
+        return {"reply": f"Hi {name}! Try: 'What is the MII minimum local content?', 'show clusters', "
+                         "'how many high-risk bids', 'why was Shreeji flagged'.",
+                "citations": [], "actions": [], "mode": "mock"}
+    result = gemini_client.answer(question, rules) if not gemini_client.enabled() else None
+    if result is None:  # Gemini is configured but failed: quote the best passage ourselves
+        result = {"answer": rules[0]["text"], "citations": [{k: rules[0][k] for k in ("source", "section")}]} if rules \
+            else {"answer": "I could not find this in the rule documents I have.", "citations": []}
+    return {"reply": result["answer"], "citations": result["citations"], "actions": [], "mode": "mock"}

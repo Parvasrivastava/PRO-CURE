@@ -9,19 +9,18 @@ function ProfileForm() {
   const { t } = usePrefs();
   const { user, refresh } = useAuth();
   const [name, setName] = useState("");
-  const [org, setOrg] = useState("");
+  const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setName(user?.name ?? "");
-    setOrg(user?.organization ?? "");
   }, [user]);
 
   return (
     <div className="card max-w-lg">
-      <PageTitle title={t("profile")} sub={`${user?.email} · ${user?.role}`} />
+      <PageTitle title={t("profile")} sub={`${user?.email} · ${user?.role} · ${user?.agency?.name}`} />
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -31,9 +30,10 @@ function ProfileForm() {
           try {
             await api("/auth/me", {
               method: "PUT",
-              body: JSON.stringify({ name, organization: org, ...(password ? { password } : {}) }),
+              body: JSON.stringify({ name, ...(password ? { password, current_password: current } : {}) }),
             });
             setPassword("");
+            setCurrent("");
             await refresh();
             setMsg("Saved.");
           } catch (err) {
@@ -46,12 +46,12 @@ function ProfileForm() {
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
         <div>
-          <label className="label">{t("organization")}</label>
-          <input className="input" value={org} onChange={(e) => setOrg(e.target.value)} />
+          <label className="label">Current {t("password")} (only to change it)</label>
+          <input className="input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
         </div>
         <div>
-          <label className="label">New {t("password")} (optional, min 8)</label>
-          <input className="input" type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} />
+          <label className="label">New {t("password")} (10+ characters, upper, lower, digit, symbol)</label>
+          <input className="input" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={10} />
         </div>
         <ErrorNote error={error} />
         {msg && <p className="text-sm text-green-700">{msg}</p>}
@@ -63,7 +63,7 @@ function ProfileForm() {
 
 export default function ProfilePage() {
   return (
-    <RequireAuth>
+    <RequireAuth roles={["Super Admin", "Procurement Officer", "Auditor"]}>
       <ProfileForm />
     </RequireAuth>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { api, getToken, setToken, type User } from "@/lib/api";
+import { api, getToken, setToken, UNAUTHORIZED_EVENT, type User } from "@/lib/api";
 import { translate, type Key, type Lang } from "@/lib/i18n";
 
 type FontScale = "sm" | "md" | "lg";
@@ -19,12 +19,19 @@ interface PrefsCtx {
 interface AuthCtx {
   user: User | null;
   ready: boolean;
-  login: (email: string, password: string) => Promise<User>;
-  signup: (data: { name: string; email: string; password: string; role: string; organization?: string }) => Promise<User>;
-  logout: () => void;
+  login: (email: string, password: string, totp?: string) => Promise<LoginResult>;
+  firstLogin: (setupToken: string, totp: string, newPassword?: string) => Promise<User>;
+  logout: () => Promise<void>;
   refresh: () => Promise<void>;
   isOfficer: boolean;
 }
+
+export type LoginResult =
+  | { status: "ok"; user: User }
+  | { status: "totp_required" }
+  | { status: "setup_required"; setup_token: string; must_change_password: boolean; totp: { secret: string; otpauth_uri: string } | null };
+
+const IDLE_MS = 15 * 60 * 1000;
 
 const Prefs = createContext<PrefsCtx | null>(null);
 const Auth = createContext<AuthCtx | null>(null);
@@ -83,6 +90,43 @@ export function Providers({ children }: { children: ReactNode }) {
     refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    const gone = () => setUser(null);
+    window.addEventListener(UNAUTHORIZED_EVENT, gone);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, gone);
+  }, []);
+
+  // Idle sessions: the token lasts 15 minutes and is renewed only while the officer is active.
+  useEffect(() => {
+    if (!user) return;
+    let lastActivity = Date.now();
+    let lastRefresh = 0;
+    const touch = () => {
+      lastActivity = Date.now();
+    };
+    const events = ["pointerdown", "keydown", "scroll", "pointermove"];
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    const timer = setInterval(async () => {
+      const now = Date.now();
+      if (now - lastActivity >= IDLE_MS) {
+        setToken(null);
+        setUser(null);
+      } else if (lastActivity > lastRefresh && now - lastRefresh > 60_000) {
+        lastRefresh = now;
+        try {
+          const r = await api<{ access_token: string }>("/auth/refresh", { method: "POST" });
+          setToken(r.access_token);
+        } catch {
+          /* a 401 is handled by the unauthorized event */
+        }
+      }
+    }, 15_000);
+    return () => {
+      clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, touch));
+    };
+  }, [user]);
+
   const prefs: PrefsCtx = {
     lang,
     setLang: (l) => {
@@ -107,25 +151,33 @@ export function Providers({ children }: { children: ReactNode }) {
     ready,
     isOfficer: user?.role === "Procurement Officer",
     refresh,
-    login: async (email, password) => {
-      const r = await api<{ access_token: string; user: User }>("/auth/login", {
+    login: async (email, password, totp) => {
+      const r = await api<LoginResult & { access_token?: string }>("/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, totp: totp || null }),
+      });
+      if (r.status === "ok") {
+        setToken(r.access_token!);
+        setUser(r.user);
+      }
+      return r;
+    },
+    firstLogin: async (setupToken, totp, newPassword) => {
+      const r = await api<{ access_token: string; user: User }>("/auth/first-login", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${setupToken}` },
+        body: JSON.stringify({ totp, new_password: newPassword || null }),
       });
       setToken(r.access_token);
       setUser(r.user);
       return r.user;
     },
-    signup: async (data) => {
-      const r = await api<{ access_token: string; user: User }>("/auth/signup", {
-        method: "POST",
-        body: JSON.stringify(data),
-      });
-      setToken(r.access_token);
-      setUser(r.user);
-      return r.user;
-    },
-    logout: () => {
+    logout: async () => {
+      try {
+        if (getToken()) await api("/auth/logout", { method: "POST" });
+      } catch {
+        /* already signed out on the server */
+      }
       setToken(null);
       setUser(null);
     },

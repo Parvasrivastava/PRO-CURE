@@ -1,0 +1,13 @@
+# Public Procurement (Preference to Make in India) Order 2017 (summary)
+
+## Minimum local content and supplier classes
+The MII minimum local content for a Class-I local supplier is 50% or more. A Class-II local supplier has local content of at least 20% but less than 50%. A Non-local supplier has local content below 20%. A nodal ministry or a tender may notify a higher minimum; for example the CPCL rule pack requires 60%.
+
+## Purchase preference
+Class-I local suppliers receive purchase preference. When L1 is not a Class-I local supplier, the lowest Class-I supplier within the 20% margin of purchase preference may be invited to match the L1 price. Only Class-I and Class-II local suppliers may bid unless a global tender enquiry is issued.
+
+## Verification of local content
+The bidder self-certifies the local content percentage and the location of value addition. For procurements above Rs 10 crore, a certificate from the statutory auditor or cost auditor (or a practising cost or chartered accountant) is required.
+
+## False declarations
+A false local content declaration breaches the Code of Integrity under GFR 2017 Rule 175(1)(i)(h) and can lead to debarment for up to two years.

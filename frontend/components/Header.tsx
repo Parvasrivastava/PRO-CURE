@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { api, type Notification } from "@/lib/api";
+import { api, type AiStatus, type Notification, type Role } from "@/lib/api";
 import { Icon, Logo } from "./Brand";
 import { useAuth, usePrefs } from "./Providers";
+import { AiBadge } from "./ui";
 
 export function Header() {
   const { t, lang, setLang, dark, setDark, font, setFont } = usePrefs();
@@ -15,33 +16,39 @@ export function Header() {
   const [q, setQ] = useState("");
   const [notices, setNotices] = useState<Notification[]>([]);
 
+  const [ai, setAi] = useState<AiStatus | null>(null);
+
   useEffect(() => {
-    api<Notification[]>("/notifications")
-      .then(setNotices)
-      .catch(() => setNotices([]));
+    if (!user) {
+      setNotices([]);
+      setAi(null);
+      return;
+    }
+    api<Notification[]>("/notifications").then(setNotices).catch(() => setNotices([]));
+    api<AiStatus>("/ai/status").then(setAi).catch(() => setAi(null));
   }, [user]);
 
   const unread = notices.filter((n) => !n.is_read).length;
   const isActive = (href: string) =>
     href === "/" ? path === "/" : path === href || (href !== "/hub" && path.startsWith(href + "/"));
 
-  // Primary (uppercase) menu
-  const primary: [string, string][] = [
-    ["/hub", t("nav_hub")],
-    ["/hub/collusion", t("nav_collusion")],
-    ["/verify", t("nav_verify")],
-    ["/dashboard", t("nav_dashboard")],
-    ["/support", t("nav_support")],
+  const both: Role[] = ["Procurement Officer", "Auditor"];
+  const menu: [string, string, Role[]][] = [
+    ["/hub", t("nav_hub"), both],
+    ["/hub/collusion", t("nav_collusion"), both],
+    ["/verify", t("nav_verify"), ["Procurement Officer"]],
+    ["/review", t("nav_review"), both],
+    ["/dashboard", t("nav_dashboard"), both],
+    ["/admin/users", t("nav_users"), ["Super Admin"]],
+    ["/audit", t("nav_audit"), ["Auditor", "Super Admin"]],
+    ["/support", t("nav_support"), ["Super Admin", ...both]],
   ];
+  // Primary (uppercase) menu: only what the signed-in role can open
+  const primary = menu.filter(([, , roles]) => user && roles.includes(user.role));
   // Secondary quick links
-  const quick: [string, string][] = [
-    ["/", t("nav_home")],
-    ["/hub", "Multi-Portal Hub"],
-    ["/hub/collusion", "Collusion Graph"],
-    ["/verify", t("nav_verify")],
-    ["/dashboard", "View Evaluations"],
-    ["/notifications", t("nav_notifications")],
-  ];
+  const quick: [string, string][] = user
+    ? [["/", t("nav_home")], ...primary.slice(0, 4).map(([h, l]) => [h, l] as [string, string]), ["/notifications", t("nav_notifications")]]
+    : [["/", t("nav_home")], ["/login", t("login")]];
 
   return (
     <header className="no-print">
@@ -76,7 +83,7 @@ export function Header() {
             <a href="#main" className="hidden text-slate-400 hover:text-white md:inline">Skip to Main Content</a>
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/support" className="flex items-center gap-1.5 hover:text-white">
+            <Link href={user ? "/support" : "/login"} className="flex items-center gap-1.5 hover:text-white">
               <span className="inline-block h-2 w-3 rounded-sm bg-saffron" /> {t("raise_ticket")}
             </Link>
             <Link href="/notifications" className="hidden hover:text-white sm:inline">Alerts &amp; Help</Link>
@@ -108,18 +115,18 @@ export function Header() {
                 key={href}
                 href={href}
                 aria-current={isActive(href) ? "page" : undefined}
-                className={`relative rounded px-2.5 py-2 text-[13px] font-bold uppercase tracking-wide transition hover:text-saffron ${
+                className={`relative rounded px-2 py-2 text-[12px] font-bold uppercase tracking-wide transition hover:text-saffron ${
                   isActive(href) ? "text-saffron" : "text-slate-100"
                 }`}
               >
                 {label}
-                {isActive(href) && <span className="absolute inset-x-2.5 -bottom-0.5 h-0.5 rounded bg-saffron" />}
+                {isActive(href) && <span className="absolute inset-x-2 -bottom-0.5 h-0.5 rounded bg-saffron" />}
               </Link>
             ))}
           </nav>
 
           <div className="ml-auto flex flex-wrap items-center gap-2.5">
-            <form
+            {user && user.role !== "Super Admin" && <form
               role="search"
               className="relative"
               onSubmit={(e) => {
@@ -128,7 +135,7 @@ export function Header() {
               }}
             >
               <input
-                className="w-44 rounded-full border border-white/25 bg-white/5 py-2 pl-4 pr-10 text-sm text-white placeholder:text-slate-400 outline-none transition focus:border-saffron focus:bg-white/10"
+                className="w-36 rounded-full border border-white/25 bg-white/5 py-2 pl-4 pr-10 text-sm text-white placeholder:text-slate-400 outline-none transition focus:border-saffron focus:bg-white/10"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={t("search_placeholder")}
@@ -137,10 +144,10 @@ export function Header() {
               <button className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-300 hover:text-saffron" aria-label="Search">
                 <Icon name="search" size={17} />
               </button>
-            </form>
+            </form>}
             {user ? (
               <>
-                <Link href="/profile" className="flex items-center gap-2 text-sm hover:text-saffron">
+                <Link href="/profile" title={user.agency?.name} className="flex items-center gap-2 text-sm hover:text-saffron">
                   <span className="flex h-8 w-8 items-center justify-center rounded-full bg-saffron font-bold text-brand-950">
                     {user.name.charAt(0)}
                   </span>
@@ -151,15 +158,14 @@ export function Header() {
                 </Link>
                 <button
                   className="btn border border-white/30 py-1.5 text-white hover:border-saffron hover:text-saffron"
-                  onClick={() => { logout(); router.push("/"); }}
+                  onClick={async () => { await logout(); router.push("/login"); }}
                 >
                   {t("logout")}
                 </button>
               </>
             ) : (
               <>
-                <Link href="/signup" className="btn-saffron py-1.5">{t("signup")}</Link>
-                <Link href="/login" className="btn border border-white/40 py-1.5 text-white hover:border-saffron hover:text-saffron">{t("login")}</Link>
+                <Link href="/login" className="btn-saffron py-1.5">{t("login")}</Link>
               </>
             )}
           </div>
@@ -182,7 +188,8 @@ export function Header() {
             </Link>
           ))}
           <div className="ml-auto flex items-center gap-4 py-1.5">
-            <Link
+            <AiBadge mode={ai?.mode} model={ai?.model} />
+            {user && <><Link
               href="/notifications"
               className="flex items-center gap-2 rounded-full bg-saffron px-3 py-1 text-xs font-bold text-brand-950 shadow-[0_0_14px_-3px_rgba(255,153,51,0.8)] hover:brightness-110"
             >
@@ -193,7 +200,7 @@ export function Header() {
               {unread > 0 && (
                 <span className="absolute -right-2 -top-2 rounded-full bg-red-600 px-1.5 text-[10px] font-bold text-white">{unread}</span>
               )}
-            </Link>
+            </Link></>}
           </div>
         </div>
       </div>

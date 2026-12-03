@@ -26,6 +26,11 @@ function evidenceText(type: string, ev: Record<string, unknown>): string {
   }
 }
 
+function nameOf(c: Cluster, key: string) {
+  const co = c.companies.find((x) => x.key === key);
+  return !co ? key : co.restricted ? "restricted bidder" : co.company_name;
+}
+
 function Clusters() {
   const { t } = usePrefs();
   const [clusters, setClusters] = useState<Cluster[] | null>(null);
@@ -58,7 +63,7 @@ function Clusters() {
                   <span className="font-bold">Cluster #{x.id}</span>
                   <span className="flex gap-1">{x.portals.map((p) => <PortalBadge key={p} code={p} />)}</span>
                 </div>
-                <div className="mt-1 text-sm">{x.companies.length} companies · {x.application_ids.length} bids</div>
+                <div className="mt-1 text-sm">{x.companies.length} companies · {x.application_ids.length} bids of your agency{x.restricted_applications ? ` · ${x.restricted_applications} restricted` : ""}</div>
                 <div className="mt-2 flex flex-wrap gap-1">
                   {x.signals.map((s) => (
                     <span key={s.type} className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-900/40 dark:text-red-300">{s.label}</span>
@@ -84,7 +89,7 @@ function Clusters() {
                   {c.edges.map((e, i) => (
                     <li key={i} className="flex flex-wrap gap-2">
                       <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold dark:bg-slate-800">{e.type.replace("_", " ")}</span>
-                      {e.a && e.b && <span className="text-xs text-slate-500">{e.a} ↔ {e.b}</span>}
+                      {e.a && e.b && <span className="text-xs text-slate-500">{nameOf(c, e.a)} ↔ {nameOf(c, e.b)}</span>}
                       <span>{evidenceText(e.type, e.evidence)}</span>
                     </li>
                   ))}
@@ -94,18 +99,20 @@ function Clusters() {
               <div className="card overflow-x-auto p-0">
                 <table className="w-full text-sm">
                   <thead className="bg-slate-100 text-xs uppercase dark:bg-slate-800">
-                    <tr><th className="px-3 py-2 text-left">{t("company")}</th><th className="px-3 py-2 text-left">PAN</th><th className="px-3 py-2 text-left">{t("portal")}</th><th className="px-3 py-2 text-left">Bids</th></tr>
+                    <tr><th className="px-3 py-2 text-left">{t("company")}</th><th className="px-3 py-2 text-left">{t("portal")}</th><th className="px-3 py-2 text-left">Bids</th></tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                     {c.companies.map((co) => (
                       <tr key={co.key}>
                         <td className="px-3 py-2 font-semibold">{co.company_name}</td>
-                        <td className="px-3 py-2 font-mono text-xs">{co.pan}</td>
                         <td className="px-3 py-2"><span className="flex gap-1">{co.portals.map((p) => <PortalBadge key={p} code={p} />)}</span></td>
                         <td className="px-3 py-2">
                           {co.application_ids.map((id) => (
                             <Link key={id} href={`/dashboard/${id}`} className="mr-2 text-brand-700 hover:underline dark:text-brand-100">#{id}</Link>
                           ))}
+                          {!!co.restricted_applications && (
+                            <span className="text-xs text-slate-500">{co.restricted_applications} at other agencies (restricted)</span>
+                          )}
                         </td>
                       </tr>
                     ))}

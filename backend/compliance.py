@@ -7,7 +7,8 @@ import hashlib
 import re
 
 CURABLE, MAJOR, CRITICAL = "CURABLE", "MAJOR", "CRITICAL"
-DEDUCTION = {CURABLE: 5, MAJOR: 15, CRITICAL: 50}
+INFO = "INFO"  # review flag only (e.g. low AI confidence): no deduction
+DEDUCTION = {INFO: 0, CURABLE: 5, MAJOR: 15, CRITICAL: 50}
 
 # --- Mock registries -------------------------------------------------------
 DEBARRED_PANS = {"XXXXX0000X": "Debarred by GeM / CVC for 2 years (mock order GEM/DEB/2025/114)"}
@@ -15,7 +16,15 @@ KNOWN_FORGED_SHA256 = {
     # sha256 of the bytes b"forged-experience-certificate" (used by the demo seed)
     hashlib.sha256(b"forged-experience-certificate").hexdigest(): "Experience certificate not found in issuer dispatch register",
 }
-REQUIRED_DOCUMENTS = ["PAN Card", "GST Certificate", "Audited Balance Sheet", "MII Declaration"]
+DEFAULT_PACK = {
+    "name": "Default", "min_local_content_pct": 50, "extra_checks": [],
+    "required_documents": [
+        {"name": "PAN Card", "doc_type": "pan_card", "must_sign": False},
+        {"name": "GST Certificate", "doc_type": "gst_certificate", "must_sign": False},
+        {"name": "Audited Balance Sheet", "doc_type": "balance_sheet", "must_sign": True},
+        {"name": "MII Declaration", "doc_type": "mii_declaration", "must_sign": True},
+    ],
+}
 
 PAN_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
 GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
@@ -30,6 +39,7 @@ CHECKS = [
     ("startup", "Startup India recognition", "DPIIT"),
     ("epfo_esic", "EPFO / ESIC compliance", "EPFO / ESIC"),
     ("documents", "Documents & signatures", "DigiLocker"),
+    ("portal_rules", "Portal rule pack", "Portal rule pack"),
 ]
 
 
@@ -55,8 +65,12 @@ def _finding(check_key, ftype, severity, title, evidence=None) -> dict:
     }
 
 
-def evaluate(app: dict, tender: dict) -> dict:
-    """Run all checks. Returns {checks, findings, score, risk, recommendation, status}."""
+def evaluate(app: dict, tender: dict, pack: dict | None = None) -> dict:
+    """Run all checks against the portal's rule pack.
+
+    Returns {checks, findings, score, risk, recommendation, status}.
+    """
+    pack = pack or DEFAULT_PACK
     pan = (app.get("pan") or "").strip().upper()
     gstin = (app.get("gstin") or "").strip().upper()
     udyam = (app.get("udyam_no") or "").strip().upper()
@@ -96,7 +110,10 @@ def evaluate(app: dict, tender: dict) -> dict:
 
     # 5. Make in India local content + signatory vs MCA21 directors
     declared = app.get("declared_local_content_pct")
-    minimum = tender.get("min_local_content_pct", 50) if tender else 50
+    # The rule pack sets the floor; a tender may set a stricter minimum.
+    minimum = max(float(pack.get("min_local_content_pct", 50)),
+                  float((tender or {}).get("min_local_content_pct") or 0))
+    minimum = int(minimum) if minimum.is_integer() else minimum
     if declared is None or float(declared) < float(minimum):
         findings["local_content"].append(_finding(
             "local_content", "mii_shortfall", MAJOR,
@@ -109,7 +126,7 @@ def evaluate(app: dict, tender: dict) -> dict:
             "MII declaration signatory is not a director on MCA21 records",
             {"signatory": app.get("signatory_name"), "directors": directors}))
     if not findings["local_content"]:
-        notes["local_content"] = f"Class-I local supplier ({declared}% ≥ {minimum}%), signatory verified"
+        notes["local_content"] = f"Class-I local supplier ({float(declared):g}% ≥ {minimum}%), signatory verified"
 
     # 6. Startup India (informational)
     notes["startup"] = ("DPIIT-recognised startup: eligible for prior-experience and turnover relaxation"
@@ -123,22 +140,49 @@ def evaluate(app: dict, tender: dict) -> dict:
         notes["epfo_esic"] = "ECR and ESIC contributions up to date (mock)"
 
     # 8. Documents
-    names = {d.get("name") for d in docs}
-    for req in REQUIRED_DOCUMENTS:
-        if req not in names:
-            findings["documents"].append(_finding("documents", "document_missing", CURABLE,
-                                                  f"Required document missing: {req}", {"document": req}))
-    for d in docs:
+    required = pack["required_documents"]
+    must_sign = {r["name"] for r in required + pack.get("conditional_documents", []) if r.get("must_sign")}
+    active = [d for d in docs if not d.get("rejected")]
+    names = {d.get("name") for d in active}
+    for req in required:
+        if req["name"] not in names:
+            rejected = any(d.get("name") == req["name"] and d.get("rejected") for d in docs)
+            findings["documents"].append(_finding(
+                "documents", "document_rejected" if rejected else "document_missing", CURABLE,
+                f"{req['name']} was rejected by the officer: resubmission needed" if rejected
+                else f"Required document missing: {req['name']}",
+                {"document": req["name"], "rule_pack": pack.get("code")}))
+    for d in active:
         if d.get("sha256") in KNOWN_FORGED_SHA256:
             findings["documents"].append(_finding(
                 "documents", "document_forged", CRITICAL, f"Forged document: {d.get('name')}",
                 {"document": d.get("name"), "sha256": d.get("sha256"), "reason": KNOWN_FORGED_SHA256[d["sha256"]]}))
-        elif d.get("signed") is False:
+        elif d.get("signed") is False and d.get("name") in must_sign:
             findings["documents"].append(_finding(
                 "documents", "document_unsigned", CURABLE,
                 f"{d.get('name')} is not signed (curable defect, not fraud)", {"document": d.get("name")}))
     if not findings["documents"]:
-        notes["documents"] = f"{len(docs)} documents present, hashes and signatures verified"
+        notes["documents"] = f"{len(active)} documents present, hashes and signatures verified"
+
+    # 9. Portal-specific extra checks from the rule pack
+    exempt_flags = {"mse": bool(udyam and UDYAM_RE.match(udyam)), "startup": bool(app.get("is_startup"))}
+    for rule in pack.get("extra_checks", []):
+        if rule["type"] == "emd_required":
+            exempt = [e for e in rule.get("exempt", []) if exempt_flags.get(e)]
+            if not (app.get("emd_instrument_no") or "").strip() and not exempt:
+                findings["portal_rules"].append(_finding(
+                    "portal_rules", "emd_missing", rule.get("severity", MAJOR), rule["title"],
+                    {"rule_pack": pack.get("code"), "source": rule.get("source")}))
+        elif rule["type"] == "integrity_pact":
+            value = float((tender or {}).get("estimated_value") or 0)
+            if value >= rule["threshold_inr"] and "Integrity Pact" not in names:
+                findings["portal_rules"].append(_finding(
+                    "portal_rules", "integrity_pact_missing", rule.get("severity", CURABLE),
+                    f"{rule['title']} (tender value ₹{value:,.0f})",
+                    {"rule_pack": pack.get("code"), "threshold_inr": rule["threshold_inr"], "source": rule.get("source")}))
+    if not findings["portal_rules"]:
+        notes["portal_rules"] = (f"{pack.get('name')} rule pack satisfied "
+                                 f"({len(pack.get('extra_checks', []))} portal-specific checks)")
 
     # Assemble checks
     checks, all_findings = [], []
@@ -161,7 +205,13 @@ def evaluate(app: dict, tender: dict) -> dict:
 
 
 def summarise(checks: list, findings: list) -> dict:
-    """Score, risk and recommendation from findings (also used after collusion findings are added)."""
+    """Score, risk and recommendation from findings (compliance + AI + collusion).
+
+    Findings an officer has overridden no longer count. The AI never scores directly:
+    it only adds findings, and this rule engine turns findings into the score.
+    """
+    findings = [f for f in findings
+                if f.get("review_status", "open") != "overridden" and f["severity"] != INFO]
     score = max(0, 100 - sum(DEDUCTION[f["severity"]] for f in findings))
     severities = {f["severity"] for f in findings}
     risk = risk_for(score, CRITICAL in severities)

@@ -1,0 +1,13 @@
+# PRO-cure scoring and review rules
+
+## Scoring
+Every bid starts at 100. A CURABLE finding deducts 5 points, a MAJOR finding deducts 15 and a CRITICAL finding deducts 50. INFO review flags deduct nothing. Risk is HIGH with any CRITICAL finding or a score below 50, MEDIUM from 50 to 74, and LOW from 75.
+
+## Curable defects
+A curable defect, such as an unsigned balance sheet or a missing document, can be fixed by asking the bidder for a clarification. It is not fraud and should not lead to disqualification on its own.
+
+## Officer review actions
+Accept keeps a finding. Override dismisses a finding, removes its deduction and needs written remarks. Reject confirms the finding and rejects the supporting document so the bidder must resubmit it. Every action is written to the audit chain.
+
+## Collusion signals and bid rotation
+Collusion is detected between different companies across all portals: shared IP address or device, consecutive EMD instrument numbers, a common director, identical quotes, and bid rotation. Bid rotation is when linked bidders take turns being L1, the lowest priced qualified bid, across tenders.

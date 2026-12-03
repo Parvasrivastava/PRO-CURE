@@ -25,7 +25,7 @@ _EMD_RE = re.compile(r"^(.*?)(\d+)$")
 
 
 def _company_key(app: dict) -> str:
-    return (app.get("pan") or app.get("company_name") or f"app-{app['id']}").strip().upper()
+    return (app.get("pan_hash") or app.get("pan") or app.get("company_name") or f"app-{app['id']}").strip().upper()
 
 
 def _norm(s: str) -> str:
@@ -84,8 +84,9 @@ def _pairwise_edges(apps: list[dict]) -> list[dict]:
     display = {}
     for a in apps:
         for d in a.get("directors") or []:
-            director_map[_norm(d)].add(_company_key(a))
-            display[_norm(d)] = d
+            key = (a.get("director_keys") or {}).get(d) or _norm(d)  # keyed hash when provided
+            director_map[key].add(_company_key(a))
+            display[key] = d
     for dn, companies in director_map.items():
         for x, y in combinations(sorted(companies), 2):
             edges.append({"type": "shared_director", "a": x, "b": y, "evidence": {"director": display[dn]}})

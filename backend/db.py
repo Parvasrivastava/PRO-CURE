@@ -101,6 +101,52 @@ CREATE TABLE IF NOT EXISTS notifications (
     is_read INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS agencies (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    type TEXT NOT NULL,
+    portal_codes TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    jti TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    stage TEXT NOT NULL DEFAULT 'full',
+    created_at TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    application_id INTEGER NOT NULL,
+    agency_id INTEGER,
+    name TEXT NOT NULL,
+    doc_type TEXT NOT NULL,
+    filename TEXT,
+    size INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    vault_file TEXT NOT NULL,
+    wrapped_key TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    declared_signed INTEGER NOT NULL DEFAULT 1,
+    ai_fields TEXT,
+    ai_mode TEXT,
+    status TEXT NOT NULL DEFAULT 'active',
+    uploaded_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ai_cache (
+    sha256 TEXT NOT NULL,
+    doc_type TEXT NOT NULL,
+    model TEXT NOT NULL,
+    result TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (sha256, doc_type, model)
+);
+CREATE TABLE IF NOT EXISTS meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS support_tickets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     subject TEXT NOT NULL,
@@ -112,9 +158,41 @@ CREATE TABLE IF NOT EXISTS support_tickets (
 );
 """
 
+SCHEMA_VERSION = 2
+
+# Columns added in schema v2 (ALTER TABLE ... ADD COLUMN; never dropped).
+ADDED_COLUMNS = {
+    "users": [
+        ("agency_id", "INTEGER"),
+        ("totp_secret_enc", "TEXT"),
+        ("totp_enabled", "INTEGER NOT NULL DEFAULT 0"),
+        ("must_change_password", "INTEGER NOT NULL DEFAULT 0"),
+        ("failed_logins", "INTEGER NOT NULL DEFAULT 0"),
+        ("locked_until", "TEXT"),
+        ("is_active", "INTEGER NOT NULL DEFAULT 1"),
+    ],
+    "tenders": [("agency_id", "INTEGER")],
+    "applications": [
+        ("agency_id", "INTEGER"),
+        ("pan_hash", "TEXT"),
+        ("gstin_hash", "TEXT"),
+        ("director_hashes", "TEXT NOT NULL DEFAULT '[]'"),
+        ("bid_id", "TEXT"),
+    ],
+    "findings": [
+        ("review_status", "TEXT NOT NULL DEFAULT 'open'"),
+        ("reviewed_by", "TEXT"),
+        ("review_remarks", "TEXT"),
+        ("reviewed_at", "TEXT"),
+        ("ai_raw", "TEXT"),
+        ("confidence", "REAL"),
+        ("document_id", "INTEGER"),
+    ],
+}
+
 JSON_COLUMNS = {
-    "directors", "submitted_documents", "checks", "evidence", "portals",
-    "bidder_application_ids", "companies", "signals", "payload",
+    "submitted_documents", "checks", "evidence", "portals", "portal_codes", "director_hashes",
+    "bidder_application_ids", "companies", "signals", "payload", "ai_fields", "ai_raw",
 }
 
 
@@ -132,9 +210,21 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
-def init_db() -> None:
+def init_db() -> bool:
+    """Create / migrate the schema. Returns True if the data must be (re)seeded."""
     with connect() as conn:
         conn.executescript(SCHEMA)
+        for table, cols in ADDED_COLUMNS.items():
+            have = {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+            for name, decl in cols:
+                if name not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+        row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+        version = int(row["value"]) if row else 1
+        empty = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+        conn.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
+        # v1 databases hold PANs in plaintext and have no agencies: rebuild the demo data.
+        return empty or version < SCHEMA_VERSION
 
 
 def row_to_dict(row) -> dict | None:
@@ -147,8 +237,9 @@ def row_to_dict(row) -> dict | None:
                 d[k] = json.loads(d[k])
             except json.JSONDecodeError:
                 pass
-    if "is_startup" in d:
-        d["is_startup"] = bool(d["is_startup"])
+    for k in ("is_startup", "totp_enabled", "must_change_password", "is_active", "declared_signed"):
+        if k in d and d[k] is not None:
+            d[k] = bool(d[k])
     if "is_read" in d:
         d["is_read"] = bool(d["is_read"])
         d["read"] = d["is_read"]

@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { DocumentViewer } from "@/components/DocumentViewer";
+import { FindingReview } from "@/components/FindingReview";
+import { VerdictPanel } from "@/components/VerdictPanel";
 import { ErrorNote, PortalBadge, RequireAuth, RiskBadge, ScoreRing, SeverityPill, StatusBadge } from "@/components/ui";
 import { useAuth, usePrefs } from "@/components/Providers";
 import { api, inr, type ApplicationDetail, type AuditEntry } from "@/lib/api";
@@ -21,9 +24,9 @@ function Detail() {
   const id = params.id;
   const [app, setApp] = useState<ApplicationDetail | null>(null);
   const [audit, setAudit] = useState<AuditResp | null>(null);
-  const [remarks, setRemarks] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [uploadName, setUploadName] = useState("Audited Balance Sheet");
+  const [uploading, setUploading] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -38,17 +41,6 @@ function Detail() {
     load();
   }, [load]);
 
-  async function verdict(v: string) {
-    setError(null);
-    try {
-      await api(`/compliance/applications/${id}/verdict`, { method: "PATCH", body: JSON.stringify({ verdict: v, remarks }) });
-      setRemarks("");
-      await load();
-    } catch (err) {
-      setError((err as Error).message);
-    }
-  }
-
   async function upload(file: File | undefined) {
     if (!file) return;
     setError(null);
@@ -56,17 +48,21 @@ function Detail() {
     fd.append("file", file);
     fd.append("name", uploadName);
     fd.append("signed", "true");
+    setUploading(true);
     try {
       await api(`/compliance/applications/${id}/documents`, { method: "POST", body: fd });
       await load();
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setUploading(false);
     }
   }
 
   if (!app) return <div className="p-8"><ErrorNote error={error} />{!error && "Loading…"}</div>;
 
-  const compliance = app.findings.filter((f) => f.source === "compliance");
+  const compliance = app.findings.filter((f) => f.source !== "collusion" && f.severity !== "INFO" && f.review_status !== "overridden");
+  const docNames = app.rules ? [...app.rules.required_documents, ...app.rules.conditional_documents].map((d) => d.name) : ["PAN Card", "GST Certificate", "Audited Balance Sheet", "MII Declaration"];
   const cross = app.findings.filter((f) => f.source === "collusion");
 
   return (
@@ -146,37 +142,39 @@ function Detail() {
               {app.submitted_documents.map((d) => (
                 <li key={d.name} className="flex gap-2">
                   <span className="w-44 font-medium">{d.name}</span>
-                  <span className={d.signed ? "text-green-700" : "text-sky-700"}>{d.signed ? "signed" : "unsigned"}</span>
+                  <span className={d.rejected ? "text-red-600" : d.signed ? "text-green-700" : "text-sky-700"}>{d.rejected ? "rejected" : d.signed ? "signed" : "unsigned"}</span>
                   <span className="font-mono text-slate-500">{d.sha256.slice(0, 20)}…</span>
                 </li>
               ))}
             </ul>
-            <div className="no-print mt-3 flex flex-wrap items-center gap-2">
+            {app.documents.some((d) => d.status !== "superseded") && (
+              <div className="no-print mt-3 space-y-3">
+                <div className="label">Encrypted files</div>
+                {app.documents.filter((d) => d.status !== "superseded").map((d) => <DocumentViewer key={d.id} doc={d} onChanged={load} />)}
+              </div>
+            )}
+            {isOfficer && <div className="no-print mt-3 flex flex-wrap items-center gap-2">
               <select className="input w-56 py-1" value={uploadName} onChange={(e) => setUploadName(e.target.value)}>
-                {["PAN Card", "GST Certificate", "Audited Balance Sheet", "MII Declaration"].map((n) => <option key={n}>{n}</option>)}
+                {docNames.map((n) => <option key={n}>{n}</option>)}
               </select>
               <label className="btn-ghost cursor-pointer py-1 text-xs">
-                {t("upload_document")}
+                {uploading ? "Encrypting and reading…" : t("upload_document")}
                 <input type="file" accept="application/pdf" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
               </label>
               <span className="text-xs text-slate-500">Uploading a signed PDF re-runs the checks.</span>
-            </div>
+            </div>}
+            <div className="mt-3"><ErrorNote error={error} /></div>
           </div>
+          {app.findings.length > 0 && (
+            <div className="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+              <div className="label">{t("findings")}</div>
+              {app.findings.map((f) => <FindingReview key={f.id} finding={f} onChanged={load} />)}
+            </div>
+          )}
         </div>
 
         <div className="space-y-6">
-          {isOfficer && (
-            <div className="card no-print">
-              <h2 className="mb-3 font-bold">{t("verdict")}</h2>
-              <textarea className="input mb-3" rows={3} placeholder={t("remarks")} value={remarks} onChange={(e) => setRemarks(e.target.value)} />
-              <div className="grid gap-2">
-                <button className="btn bg-green-600 text-white hover:bg-green-700" onClick={() => verdict("Qualified")}>{t("qualify")}</button>
-                <button className="btn bg-sky-600 text-white hover:bg-sky-700" onClick={() => verdict("Clarification Requested")}>{t("request_clarification")}</button>
-                <button className="btn bg-red-600 text-white hover:bg-red-700" onClick={() => verdict("Disqualified")}>{t("disqualify")}</button>
-              </div>
-              <div className="mt-3"><ErrorNote error={error} /></div>
-            </div>
-          )}
+          {isOfficer && <VerdictPanel appId={app.id} onChanged={load} />}
 
           <div className="card">
             <div className="mb-3 flex items-center justify-between">

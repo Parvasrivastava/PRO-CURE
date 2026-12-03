@@ -1,0 +1,19 @@
+# General Financial Rules 2017: procurement rules (summary)
+
+## Rule 144 fundamental principles of public buying
+Every authority buying goods must act efficiently, economically and transparently, treat suppliers fairly and equitably, and promote competition. Specifications must not be written to favour a particular supplier.
+
+## Rule 149 Government e-Marketplace (GeM)
+Purchase through GeM is mandatory for goods and services that are available on GeM. Direct purchase, L1 comparison and e-bidding thresholds are set by Rule 149 as amended from time to time.
+
+## Rule 159 and 160 e-publishing and e-procurement
+Ministries must publish tender enquiries, corrigenda and award details on the Central Public Procurement Portal and must receive bids through e-procurement.
+
+## Rule 170 bid security (EMD)
+Bid security, or Earnest Money Deposit, normally ranges from 2% to 5% of the estimated value of the goods. Micro and Small Enterprises registered with Udyam and DPIIT recognised startups are exempt. A Bid Securing Declaration may be used instead of bid security.
+
+## Rule 175 code of integrity
+Officials and bidders must not engage in corrupt, fraudulent, collusive or coercive practices. Collusion includes bid rigging and bid rotation among bidders. Breach can lead to exclusion from the bidding process, forfeiture of bid security and debarment.
+
+## Rule 151 debarment
+A bidder may be debarred for up to three years after conviction under corruption or criminal law, and up to two years for breach of the code of integrity.

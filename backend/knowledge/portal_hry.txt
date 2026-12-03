@@ -1,0 +1,10 @@
+# Haryana e-Procurement rule pack (HRY) (summary, configurable example)
+
+## HRY required documents
+Haryana e-Procurement bids need these documents: PAN Card, GST Certificate, Audited Balance Sheet (must be signed), MII Declaration (must be signed), Contractor Registration (Haryana).
+
+## HRY local content and EMD
+The minimum Make in India local content for HRY is 50%. EMD is normally 2% to 5% of the estimated value. An EMD or bid security instrument is required unless the bidder is a registered MSE or a recognised startup.
+
+## HRY bid ID format and sources
+A HRY bid ID looks like 2026_HRY_411150_1. Sources cited: Haryana State Public Procurement Policy, GFR 2017 (adopted principles), MII Order 2017 (rev. 2020).

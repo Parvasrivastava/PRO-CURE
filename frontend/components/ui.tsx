@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import type { Risk, Severity } from "@/lib/api";
+import type { Risk, Role, Severity } from "@/lib/api";
 import { useAuth, usePrefs } from "./Providers";
 
 /** Score colours use the SAME thresholds as the backend risk bands: >=75 LOW, 50-74 MEDIUM, <50 HIGH. */
@@ -23,6 +23,7 @@ export function RiskBadge({ risk }: { risk: Risk }) {
 }
 
 const SEV_STYLE: Record<Severity, string> = {
+  INFO: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   CURABLE: "bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-300",
   MAJOR: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
   CRITICAL: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
@@ -43,6 +44,7 @@ export const PORTAL_COLORS: Record<string, string> = {
   IREPS: "#0f766e",
   HRY: "#b45309",
   CPCL: "#be185d",
+  ODISHA: "#4d7c0f",
 };
 
 export function PortalBadge({ code }: { code: string }) {
@@ -109,8 +111,8 @@ export function PageTitle({ title, sub, right }: { title: string; sub?: string; 
   );
 }
 
-export function RequireAuth({ children, officer = false }: { children: ReactNode; officer?: boolean }) {
-  const { user, ready, isOfficer } = useAuth();
+export function RequireAuth({ children, roles = ["Procurement Officer", "Auditor"] }: { children: ReactNode; roles?: Role[] }) {
+  const { user, ready } = useAuth();
   const { t } = usePrefs();
   if (!ready) return <p className="p-8 text-slate-500">Loading…</p>;
   if (!user)
@@ -120,11 +122,23 @@ export function RequireAuth({ children, officer = false }: { children: ReactNode
         <Link href="/login" className="btn-primary">
           {t("login")}
         </Link>
-        <p className="mt-4 text-xs text-slate-500">Demo: officer@cpcl.demo / Officer@123</p>
       </div>
     );
-  if (officer && !isOfficer) return <div className="card mx-auto mt-10 max-w-md text-center">{t("officer_only")}</div>;
+  if (!roles.includes(user.role)) return <div className="card mx-auto mt-10 max-w-md text-center">{t("officer_only")}</div>;
   return <>{children}</>;
+}
+
+export function AiBadge({ mode, model }: { mode: string | null | undefined; model?: string }) {
+  if (!mode) return null;
+  return mode === "gemini" ? (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300" title={model}>
+      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" /> Gemini AI
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200" title="Deterministic offline fallback">
+      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" /> AI offline (mock)
+    </span>
+  );
 }
 
 export function ErrorNote({ error }: { error: string | null }) {
