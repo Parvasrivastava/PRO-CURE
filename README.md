@@ -1,10 +1,10 @@
 # PRO-cure
 
-One shared compliance and audit service for India's public procurement portals: GeM, CPPP (eProcure), IREPS, Haryana, Odisha and PSU buyers such as CPCL.
+One shared compliance and audit service for India's public procurement portals: GeM, CPPP (eProcure), IREPS, Haryana, Odisha and PSU buyers such as CPCL and many more.
 
 Only agency staff sign in. Bids arrive through officer upload or the portal ingest API. Each bid is checked against its portal's rule pack, documents are stored encrypted and read by AI, and the hub finds **cartels that operate across portals**. Every action is written to a hash-chained, tamper-evident audit log.
 
-Prototype for **Smart India Hackathon 2026** (problem owner: CPCL / Ministry of Petroleum & Natural Gas). Every government integration (ITD, GSTN, MCA21, EPFO, DigiLocker, the debarment list) is **simulated** with deterministic rules.
+Every government integration (ITD, GSTN, MCA21, EPFO, DigiLocker, the debarment list) is **simulated** with deterministic rules.
 
 ## Setup (Windows, PowerShell)
 
