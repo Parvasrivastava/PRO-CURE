@@ -2,7 +2,9 @@
 import glob
 import hashlib
 import os
+import secrets
 
+import config
 import portals
 import samples
 import service
@@ -127,9 +129,10 @@ def reset_and_seed(conn, with_scan: bool = True) -> dict:
                            (name, atype, dumps(codes), now_iso()))
         agencies[key] = cur.lastrowid
     agency_names = {key: name for key, name, _, _ in AGENCIES}
+    private = {ADMIN_EMAIL: config.SEED_ADMIN_PASSWORD}  # replaces the published one when configured
 
     for name, email, pw, role, agency in USERS:
-        h, salt = hash_password(pw)
+        h, salt = hash_password(private.get(email) or pw)
         conn.execute(
             "INSERT INTO users (name, email, password_hash, salt, role, organization, created_at, agency_id,"
             " totp_secret_enc, totp_enabled) VALUES (?,?,?,?,?,?,?,?,?,1)",
@@ -139,7 +142,9 @@ def reset_and_seed(conn, with_scan: bool = True) -> dict:
     env_keys = portal_keys_from_env()
     for entry in portals.registry():
         code = entry["code"]
-        key = env_keys.get(code, f"{code.lower()}-demo-key")
+        # Online, an unset portal key is random: the published demo keys must not accept bids.
+        default = secrets.token_urlsafe(24) if config.PUBLIC_DEPLOY else f"{code.lower()}-demo-key"
+        key = env_keys.get(code, default)
         conn.execute("INSERT INTO portals (code, name, operator, api_key_hash) VALUES (?,?,?,?)",
                      (code, entry["name"], entry["operator"], hash_api_key(key)))
 

@@ -276,7 +276,8 @@ def _record_failure(conn, u: dict, reason: str):
     """Count a failed attempt, lock after MAX_FAILED_LOGINS, commit, then raise."""
     fails = u["failed_logins"] + 1
     audit.append(conn, "auth", u["id"], "login_failed", u["email"], {"reason": reason, "attempt": fails})
-    if fails >= auth.MAX_FAILED_LOGINS:
+    shared = config.PUBLIC_DEPLOY and u["email"] in config.SHARED_DEMO_EMAILS  # strangers must not lock these
+    if fails >= auth.MAX_FAILED_LOGINS and not shared:
         until = (_utcnow() + timedelta(minutes=auth.LOCKOUT_MINUTES)).isoformat()
         conn.execute("UPDATE users SET failed_logins=0, locked_until=? WHERE id=?", (until, u["id"]))
         conn.execute("UPDATE sessions SET revoked=1 WHERE user_id=?", (u["id"],))
@@ -371,6 +372,8 @@ def me(user: dict = Depends(current_user)):
 @app.put(f"{API}/auth/me")
 def update_me(body: ProfileIn, session: dict = Depends(current_session), conn=Depends(get_conn)):
     u = session["user"]
+    if config.PUBLIC_DEPLOY and u["email"] in config.SHARED_DEMO_EMAILS:
+        raise HTTPException(403, "Shared demo accounts cannot be changed")
     if body.name:
         conn.execute("UPDATE users SET name=? WHERE id=?", (body.name, u["id"]))
     if body.password:

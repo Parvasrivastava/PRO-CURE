@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from config import BASE_DIR, VAULT_KEY
 
-VAULT_DIR = os.path.join(BASE_DIR, "vault")
+VAULT_DIR = os.environ.get("GEM_VAULT_DIR") or os.path.join(BASE_DIR, "vault")
 _PREFIX = "enc:v1:"
 _HASH_KEY = hmac.new(VAULT_KEY, b"pro-cure/search-hash/v1", hashlib.sha256).digest()
 _FIELD_AAD = b"pro-cure/field/v1"

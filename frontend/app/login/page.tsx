@@ -6,12 +6,15 @@ import { ErrorNote } from "@/components/ui";
 import { useAuth, usePrefs, type LoginResult } from "@/components/Providers";
 import type { User } from "@/lib/api";
 
-const DEMO: [string, string, string][] = [
+// On a public deployment the Super Admin login is private; the others are offered to judges.
+const PUBLIC = process.env.NEXT_PUBLIC_PUBLIC_DEMO === "1";
+const ALL_DEMO: [string, string, string][] = [
   ["Officer (CPCL)", "officer@cpcl.demo", "Officer@123"],
   ["Auditor (CPCL)", "auditor@cpcl.demo", "Auditor@123"],
   ["Officer (Railway)", "officer@nr.demo", "Officer@123"],
   ["Super Admin", "admin@procure.demo", "SuperAdmin@123"],
 ];
+const DEMO = PUBLIC ? ALL_DEMO.filter(([, mail]) => !mail.startsWith("admin@")) : ALL_DEMO;
 
 type Setup = Extract<LoginResult, { status: "setup_required" }>;
 
@@ -19,8 +22,8 @@ export default function LoginPage() {
   const { t } = usePrefs();
   const { login, firstLogin } = useAuth();
   const router = useRouter();
-  const [email, setEmail] = useState("officer@cpcl.demo");
-  const [password, setPassword] = useState("Officer@123");
+  const [email, setEmail] = useState(DEMO[0][1]);
+  const [password, setPassword] = useState(DEMO[0][2]);
   const [needsCode, setNeedsCode] = useState(false);
   const [setup, setSetup] = useState<Setup | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -99,6 +102,7 @@ export default function LoginPage() {
           </div>
         )}
         <ErrorNote error={error} />
+        {PUBLIC && <p className="text-xs text-slate-500">The login is filled in: just press Login. The first time can take about a minute while the demo server wakes up; if it fails, press Login again.</p>}
         <button className="btn-primary w-full" disabled={busy}>{setup ? "Finish setup and sign in" : needsCode ? "Verify code" : t("login")}</button>
         {(needsCode || setup) && <button type="button" className="btn-ghost w-full" onClick={restart}>{t("back")}</button>}
       </form>

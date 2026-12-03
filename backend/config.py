@@ -58,4 +58,12 @@ GEMINI_TIMEOUT = float(os.environ.get("GEMINI_TIMEOUT", "30"))
 # Authenticator-app (TOTP) second step at login. Off unless REQUIRE_TOTP=1.
 REQUIRE_TOTP = os.environ.get("REQUIRE_TOTP", "").strip() == "1"
 
+# Public deployment: the officer and auditor demo logins stay published so judges can sign
+# in directly; the Super Admin password must be private so nobody can take over the accounts.
+PUBLIC_DEPLOY = os.environ.get("PUBLIC_DEPLOY", "").strip() == "1"
+SHARED_DEMO_EMAILS = ("officer@cpcl.demo", "auditor@cpcl.demo", "officer@nr.demo")
+SEED_ADMIN_PASSWORD = os.environ.get("SEED_ADMIN_PASSWORD", "").strip()
+if PUBLIC_DEPLOY and (len(SEED_ADMIN_PASSWORD) < 10 or SEED_ADMIN_PASSWORD == "SuperAdmin@123"):
+    _fail("PUBLIC_DEPLOY=1 needs a private SEED_ADMIN_PASSWORD of at least 10 characters.")
+
 FRONTEND_ORIGIN = os.environ.get("FRONTEND_ORIGIN", "http://localhost:3000")

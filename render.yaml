@@ -1,0 +1,23 @@
+# Render Blueprint for the PRO-cure backend (free plan; data resets when the service restarts).
+services:
+  - type: web
+    name: pro-cure-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.5"
+      - key: PUBLIC_DEPLOY
+        value: "1"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: VAULT_KEY
+        generateValue: true
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
